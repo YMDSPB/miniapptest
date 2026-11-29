@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "buildCommand": "node build.js",
+  "outputDirectory": "public",
+  "headers": [{ "source": "/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+}
