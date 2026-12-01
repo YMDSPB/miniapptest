@@ -60,7 +60,7 @@ const MEALS = {
 };
 const ACT = [['Сидячая работа',1.2],['1–2 тренировки',1.375],['3–4 тренировки',1.55],['5 и больше',1.725]];
 const GOALS = {cut:'Похудеть', keep:'Держать вес', bulk:'Набрать массу'};
-const CUR = ['сом','₽','₸','$','€'];
+const CUR = ['$','сом','₽','₸','€'];
 const CATS = [['Еда','Транспорт','Жильё','Здоровье','Развлечения','Покупки','Другое'], ['Зарплата','Подработка','Другое']];
 
 const QUESTS = /*__QUESTS__*/{};
@@ -145,7 +145,7 @@ function newCharacter(ans){
   QUIZ.forEach((q,i) => sums[q[0]] += ans[i]);
   const r = rng(uid+':'+Date.now()), stats = {};
   STATS.forEach(s => stats[s.k] = clamp(40 + sums[s.k]/9*460 + (r()*16-8)));
-  return {stats, start:today(), streak:0, best:0, fr:1, qn:3, ld:[], br:[], hm:{}, nu:null, fi:{cur:'сом', lim:0}, fm:{},
+  return {stats, start:today(), streak:0, best:0, fr:1, qn:3, ld:[], br:[], hm:{}, nu:null, fi:{cur:'$', lim:0}, fm:{},
     habits:JSON.parse(JSON.stringify(PRESETS)), day:null, log:[{d:today(), t:'s'}], tx:[]};
 }
 
