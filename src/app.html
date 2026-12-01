@@ -328,6 +328,7 @@ function save(){
   while (JSON.stringify(tx).length > 3800) tx.pop();
   const p = {c:JSON.stringify(core), h:JSON.stringify(habits), d:JSON.stringify(day), l:JSON.stringify(log), f:JSON.stringify(tx)};
   for (const x in K) { try { localStorage.setItem(K[x], p[x]); } catch(e){} if (cs) cs.setItem(K[x], p[x], ()=>{}); }
+  syncSoon();
 }
 let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 500); };
 function unpack(get){ try { const c = JSON.parse(get(K.c)); if (!c || !c.stats) return null;
@@ -466,7 +467,7 @@ function sweep(){                                   // всё, что завис
   return bad;
 }
 function tick(){
-  if (!S || ui.ob) return;
+  if (!S || ui.ob || locked()) return;
   if (sweep()) hap.bad();
   if (!cur() && (ui.tab === 'today' || ui.tab === 'food') && !ui.lock) show({still:true});
 }
@@ -564,6 +565,8 @@ function mount(html, {fx='tab', still=false, o}={}){
 }
 function show(opt={}){
   const tabs = $('tabs'), sub = cur();
+  if (!inTg) { tabs.classList.remove('on'); return mount(outsideView(), {fx:'step', ...opt}); }
+  if (locked()) { tabs.classList.remove('on'); setBack(false); return mount(paywallView(), {fx:'step', ...opt}); }
   if (ui.ob) { tabs.classList.remove('on'); setBack(ui.ob.step >= 1); return mount(onboardView(), {fx:'step', ...opt}); }
   if (sub) { tabs.classList.remove('on'); setBack(true); return mount(SUBS[sub.t](sub), opt); }
   tabs.classList.add('on'); setBack(false);
@@ -637,6 +640,7 @@ function todayView(){
 
   return `<div class="rv" style="--i:${i++}"><div class="eyebrow">${fmtWeekday(d.date)}, ${fmtDay(d.date)}</div><div class="title">Сегодня</div></div>
     ${ui.notice ? `<div class="card notice rv" style="--i:${i++}"><div><div>Пропуски</div><div class="neg num" style="font-size:13px;margin-top:2px">−${fmtG(ui.notice.lost)} в сумме по характеристикам</div></div><button class="x" data-a="closeNotice">×</button></div>` : ''}
+    ${trialSoon() ? `<div class="card notice rv" style="--i:${i++}"><div><div>Бесплатно до ${fmtMs(acc.until)}</div><div class="sub" style="font-size:13px;color:var(--sec);margin-top:2px">Дальше ${acc.price}⭐ в месяц</div></div><button class="chip on" style="flex:none;padding:9px 16px" data-a="pay">Оформить</button></div>` : ''}
     <div class="card rv" style="--i:${i++}"><div class="metrics">
       <div class="metric"><b class="num">${done}<small> / ${total}</small></b><span>Сегодня</span></div>
       <div class="metric"><b class="num">${S.streak}</b><span>Серия</span></div>
@@ -698,8 +702,16 @@ function profileView(){
 
 function settingsView(){
   const nav = (a, name, val) => `<button class="row" data-a="open" data-v="${a}"><div class="main">${name}</div><span class="val">${val}</span><span class="chev">›</span></button>`;
-  return `<div class="rv"><div class="eyebrow">Параметры</div><div class="title">Настройки</div></div>
+  const paid = acc && acc.paidUntil > Date.now();
+  const subBlock = acc ? `<div class="section rv" style="--i:1;margin-top:0">${paid ? 'Подписка' : 'Пробный период'}</div>
     <div class="card group rv" style="--i:1">
+      <div class="row"><div class="main">${paid ? (acc.sub ? 'Продлится' : 'Активна до') : 'Бесплатно до'}</div><div class="val">${fmtMs(acc.until)}</div></div>
+      ${paid ? '' : `<button class="row" data-a="pay"><div class="main">Оформить подписку</div><span class="val num">${acc.price}⭐ / мес.</span><span class="chev">›</span></button>`}
+      <button class="row" data-a="invite"><div class="main">Пригласить друга<div class="sub">+${acc.refDays} дня бесплатно тебе и другу · приглашено ${acc.refs}</div></div><span class="chev">›</span></button></div>
+    <div class="section rv" style="--i:2">Параметры</div>` : '';
+  return `<div class="rv"><div class="eyebrow">Параметры</div><div class="title">Настройки</div></div>
+    ${subBlock}
+    <div class="card group rv" style="--i:2">
       ${nav('habits', 'Рутина', S.habits.filter(h => h.on).length)}
       ${nav('br', 'Темы уроков', S.br.length)}
       ${nav('nu', 'Питание', S.nu ? fmtN(S.nu.tg[0])+' ккал' : 'Выкл.')}
@@ -920,7 +932,7 @@ function act(a, v, el){
     case 'obNext': if (ui.ob.step === OB.br && !S.br.length) return hap.bad(); ui.ob.step++; hap.soft(); show(); break;
     case 'obNu': { const t = calcNu(ui.nd); if (!t) return hap.bad(); S.nu = {...ui.nd, tg:t}; ui.ob.step++; hap.soft(); show(); break; }
     case 'obNuSkip': S.nu = null; ui.ob.step++; hap.tap(); show(); break;
-    case 'enter': ui.ob = null; ui.nd = null; makeDay(true); save(); ui.tab = 'today'; renderTabs(); hap.ok(); show({fx:'push', o:[innerWidth/2, innerHeight-60]}); break;
+    case 'enter': ui.ob = null; ui.nd = null; makeDay(true); save(); syncNow(); ui.tab = 'today'; renderTabs(); hap.ok(); show({fx:'push', o:[innerWidth/2, innerHeight-60]}); setTimeout(askWrite, 1600); break;
 
     /* today */
     case 'hDone': doneHabit(+v); break;
@@ -984,6 +996,20 @@ function act(a, v, el){
       S.br = on ? S.br.filter(x => x !== v) : [...S.br, v]; el.classList.toggle('on', !on); hap.tap();
       if (ui.ob) { const b = $('obBr'); b && b.classList.toggle('dis', !S.br.length); } else save(); break; }
     case 'qn': S.qn = Math.max(2, Math.min(6, S.qn + (+v))); $('qn').textContent = S.qn; hap.tap(); save(); break;
+    case 'pay': {
+      if (ui.paying) return; ui.paying = true; el.classList.add('dis');
+      const done = () => { ui.paying = false; el.classList.remove('dis'); };
+      api('invoice').then(r => {
+        tg.openInvoice(r.link, st => { done();
+          if (st === 'paid') { hap.ok(); waitPaid(); }
+          else if (st === 'failed') hap.bad(); });
+      }).catch(() => { done(); hap.bad(); try { tg.showAlert('Не получилось открыть оплату. Попробуй ещё раз.'); } catch(e){} });
+      break; }
+    case 'invite': {
+      if (!acc || !acc.bot) return hap.bad();
+      const link = `https://t.me/${acc.bot}?start=ref_${acc.id}`;
+      const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(`Прокачиваю жизнь как RPG в LVL. Заходи по ссылке — получишь +${acc.refDays} дня бесплатно.`);
+      hap.tap(); try { tg.openTelegramLink(url); } catch(e){ window.open(url, '_blank'); } break; }
     case 'reset': {
       const go = ok => { if (!ok) return; wipe(); S = null; ui.stack = []; ui.notice = null; ui.nd = null; ui.ob = {step:0, ans:[]}; hap.bad(); show(); };
       inTg && tg.showConfirm ? tg.showConfirm('Сбросить весь прогресс?', go) : go(confirm('Сбросить весь прогресс?')); break; }
@@ -997,17 +1023,117 @@ function chg(c, v, el){
   if (c === 'fiLim') { const n = parseFloat(el.value); S.fi.lim = isFinite(n) && n > 0 ? Math.round(n) : 0; if (!ui.ob) saveSoon(); }
 }
 
+/* ================= server: доступ, оплата, синхронизация ================= */
+const ACC_KEY = 'lvl_acc';
+let acc = null;
+try { acc = JSON.parse(localStorage.getItem(ACC_KEY)); } catch(e){}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmtMs = ms => new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'long'}).format(new Date(ms));
+const locked = () => inTg && !!acc && !(acc.until > Date.now());
+const trialSoon = () => inTg && !!acc && !(acc.paidUntil > Date.now()) && acc.until > Date.now() && acc.until - Date.now() < 36*3600e3;
+
+async function api(path, body, ms = 8000){
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch('/api/' + path, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({initData: tg.initData, ...(body || {})}), signal: c.signal, keepalive: path === 'sync'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function refreshAcc(){
+  if (!inTg) return acc;
+  try { const r = await api('me'); if (r && r.ok) { acc = r; try { localStorage.setItem(ACC_KEY, JSON.stringify(r)); } catch(e){} } } catch(e){}
+  return acc;
+}
+async function waitPaid(){
+  for (let i = 0; i < 10; i++) {
+    await refreshAcc();
+    if (acc && acc.paidUntil > Date.now()) break;
+    await sleep(1500);
+  }
+  if (acc && acc.paidUntil > Date.now()) toast('Подписка активна', true);
+  if (!S) ui.ob = {step:0, ans:[]};
+  unlockedNow();
+}
+function resumeAfterLock(){
+  if (!S || !S.day || S.day.date === today()) return;
+  S.day.h.forEach(h => { if (h.st === null) h.st = 'x'; });
+  makeDay(false); save();
+}
+function unlockedNow(){ ui.stack = []; resumeAfterLock(); if (S) renderTabs(); show({fx:'step'}); }
+function askWrite(){
+  try {
+    const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (!u || u.allows_write_to_pm || !tg.requestWriteAccess || localStorage.getItem('lvl_wa')) return;
+    localStorage.setItem('lvl_wa', '1'); tg.requestWriteAccess(() => {});
+  } catch(e){}
+}
+
+function snapshot(){
+  const d = S.day, hs = d.h.filter(x => x.st !== 'x'), ms = d.m.filter(x => x.st !== 'x');
+  const total = hs.length + ms.length + d.q.length + 1;
+  const left = hs.filter(x => x.st === null).length + ms.filter(x => x.st === null && !x.e).length + d.q.filter(x => x.st === null).length + (d.fl ? 0 : 1);
+  const meal = (t, n, T) => ({n, t, kcal:T[0], p:T[1], f:T[2], c:T[3]});
+  const meals = d.m.length ? d.m.map(m => meal(m.t, mealName(d, m), mealT(d, m)))
+    : S.nu ? S.nu.times.map((t, i) => meal(t, MEALS[S.nu.n].n[i], mealT({nn:S.nu.n, nt:S.nu.tg}, {i}))) : [];
+  let tz = 'UTC'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch(e){}
+  return {tz, streak:S.streak, stats:S.stats,
+    habits: S.habits.filter(h => h.on && h.n.trim()).map(h => ({id:h.id, n:h.n, t:h.t || null, k:h.k, d:h.days})),
+    meals,
+    day: {date:d.date, total, left,
+      hl: d.h.filter(h => h.st === null).map(h => ({id:h.id, n:h.n, t:h.t, k:h.k, d:[]})),
+      hd: d.h.filter(h => h.st === 'd').map(h => h.id),
+      md: d.m.map((m, i) => m.e ? i : -1).filter(i => i >= 0)}};
+}
+let syncT;
+function syncSoon(){ if (!inTg || !S || !S.day || ui.ob) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 3000); }
+function syncNow(){ clearTimeout(syncT); if (!inTg || !S || !S.day) return; api('sync', {snap: snapshot()}).catch(() => {}); }
+
+function paywallView(){
+  const paid = acc.paidUntil > 0;
+  const f = (a, b) => `<div class="row"><div class="main">${a}<div class="sub">${b}</div></div></div>`;
+  return `<div class="ob">
+    <div class="eyebrow rv">${paid ? 'Подписка закончилась' : 'Пробный период закончился'}</div>
+    <div class="title rv" style="--i:1">Продолжим прокачку</div>
+    ${S ? `<div class="card rv" style="--i:2">${radar()}<div class="rank-line"><div><b>${rankOf(avgOf())}</b><span>Ранг</span></div><div><b class="num">${pad3(avgOf())}</b><span>Среднее</span></div></div></div>
+      <div class="foot rv" style="--i:2">Персонаж и прогресс сохранены.</div>` : ''}
+    <div class="rv" style="--i:3;margin-top:20px">
+      <button class="btn" data-a="pay">Оформить за ${acc.price}⭐ в месяц</button>
+      <div class="foot c">Списывается раз в 30 дней. Отменить можно в любой момент.</div>
+      <button class="link" data-a="invite">Пригласить друга — +${acc.refDays} дня бесплатно</button></div>
+    <div class="card group rv" style="--i:4;margin-top:12px">
+      ${f('Рутина и напоминания', 'Бот напомнит о привычках, еде и заданиях')}
+      ${f('Уроки и задания', 'Каждый день, сложнее с ростом уровня')}
+      ${f('Питание и финансы', 'КБЖУ по приёмам пищи и учёт денег')}</div></div>`;
+}
+function outsideView(){
+  return `<div class="ob"><div class="grow"><div class="hero-mark rv">LVL</div>
+    <div class="hero-sub rv" style="--i:1">Приложение работает внутри Telegram.</div></div>
+    <a class="btn rv" style="--i:2;text-decoration:none" id="tgLink" href="https://t.me/${ui.bot || ''}">Открыть в Telegram</a></div>`;
+}
+
 /* ================= boot ================= */
 try { tg.BackButton.onClick(back); } catch(e){}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { syncNow(); return; }
+  tick();
+  const was = locked();
+  refreshAcc().then(() => { if (locked() === was) return; if (was) unlockedNow(); else { ui.stack = []; show({fx:'step'}); } });
+});
 setInterval(tick, 20000);
 
-Promise.all([load(), new Promise(r => setTimeout(r, 1350))]).then(([st]) => {
+const accP = refreshAcc();
+Promise.all([load(), sleep(1350), Promise.race([accP, sleep(3000)])]).then(([st]) => {
   S = st;
-  if (S) { renderTabs(); if (sweep() || ui.notice) setTimeout(hap.bad, 800); save(); }
-  else ui.ob = {step:0, ans:[]};
+  if (!S) ui.ob = {step:0, ans:[]};
+  else if (!locked()) { renderTabs(); if (sweep() || ui.notice) setTimeout(hap.bad, 800); save(); syncNow(); }
   const sp = $('splash'); sp.classList.add('out'); setTimeout(() => sp.remove(), 750);
+  const wasLocked = locked();
   setTimeout(() => show({fx:'step'}), 150);
+  accP.then(() => { if (locked() === wasLocked) return; if (wasLocked) unlockedNow(); else { ui.stack = []; show({fx:'step'}); } });
+  if (!inTg) fetch('/api/info').then(r => r.json()).then(j => { ui.bot = j.bot; const a = $('tgLink'); if (a && j.bot) a.href = 'https://t.me/' + j.bot; }).catch(() => {});
+  if (S) setTimeout(askWrite, 2500);
 });
 </script>
 </body>
