@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>LVL</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{
+  --bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--sec:#86868b;--ter:#c7c7cc;--sep:rgba(60,60,67,.12);
+  --fill:rgba(118,118,128,.12);--inv:#1d1d1f;--invt:#fff;--pos:#28a745;--neg:#e5484d;
+  --posbg:rgba(40,167,69,.14);--negbg:rgba(229,72,77,.14);
+  --glass:rgba(249,249,251,.78);--ease:cubic-bezier(.22,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --safe-b:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+}
+.dark{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--sec:#8e8e93;--ter:#48484a;--sep:rgba(84,84,88,.45);
+  --fill:rgba(118,118,128,.24);--inv:#f5f5f7;--invt:#000;--pos:#32d74b;--neg:#ff453a;
+  --posbg:rgba(50,215,75,.18);--negbg:rgba(255,69,58,.18);--glass:rgba(18,18,20,.72)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{background:var(--bg);color:var(--text)}
+body{font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;letter-spacing:-.01em;overflow-x:hidden}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
+input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text;outline:none;border:0;background:none}
+input[type=number]{-moz-appearance:textfield}
+input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}
+.dark input{color-scheme:dark}
+
+#splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#splash svg{width:64px;height:64px;transform:rotate(-90deg)}
+#splash .ring{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:176;stroke-dashoffset:176;animation:draw 1s var(--ease) .1s forwards}
+#splash .word{font-weight:600;font-size:15px;letter-spacing:.42em;margin-left:.42em;opacity:0;animation:fade .7s var(--ease) .55s forwards}
+#splash.out{animation:splashOut .7s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+@keyframes splashOut{to{opacity:0;transform:scale(1.5);filter:blur(14px);visibility:hidden}}
+
+/* pages & transitions */
+#view{position:relative;z-index:2}
+#ghost{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.page{min-height:100vh;background:var(--bg);padding:calc(var(--tg-content-safe-area-inset-top,0px) + 20px) 20px calc(110px + var(--safe-b))}
+#ghost .page{position:absolute;left:0;right:0}
+.rv{animation:rise .7s var(--ease) both;animation-delay:calc(var(--i,0)*50ms)}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+.still .rv,.still .bar i,.still .poly,.still .ringp{animation:none!important}
+
+.g-tab{animation:gTab .36s var(--ease) forwards;transform-origin:50% 40vh}
+@keyframes gTab{to{opacity:0;transform:scale(.88);filter:blur(14px)}}
+.fx-tab .rv{animation:flip .8s var(--ease) both;animation-delay:calc(var(--i,0)*55ms + 80ms);transform-origin:50% 0}
+@keyframes flip{from{opacity:0;transform:perspective(900px) rotateX(-38deg) translateY(40px) scale(.92);filter:blur(5px)}}
+
+.g-push{animation:gPush .62s var(--ease) forwards;transform-origin:50% 40vh}
+@keyframes gPush{to{transform:scale(.9);filter:brightness(.5)}}
+.fx-push{animation:reveal .62s var(--ease) both}
+@keyframes reveal{from{clip-path:circle(0px at var(--ox) var(--oy))}to{clip-path:circle(150vmax at var(--ox) var(--oy))}}
+.fx-push .rv{animation-delay:calc(var(--i,0)*50ms + 200ms)}
+
+.g-pop{animation:conceal .5s var(--ease) forwards}
+@keyframes conceal{from{clip-path:circle(150vmax at var(--ox) var(--oy))}to{clip-path:circle(0px at var(--ox) var(--oy))}}
+.fx-pop{animation:popIn .55s var(--ease) both;transform-origin:50% 40vh}
+.fx-pop .rv,.fx-pop .bar i,.fx-pop .poly,.fx-pop .ringp{animation:none}
+@keyframes popIn{from{transform:scale(.9);filter:brightness(.5)}}
+
+.g-step{animation:gStep .4s var(--ease) forwards}
+@keyframes gStep{to{opacity:0;transform:translateY(-60px) scale(.94);filter:blur(10px)}}
+.fx-step .rv{animation:stepIn .7s var(--ease) both;animation-delay:calc(var(--i,0)*60ms + 120ms)}
+@keyframes stepIn{from{opacity:0;transform:translateY(46px) scale(.96);filter:blur(6px)}}
+
+.eyebrow{font-size:13px;font-weight:600;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}
+.title{font-size:34px;font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:4px 0 26px}
+.section{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.04em;margin:30px 16px 8px}
+.foot{font-size:13px;color:var(--sec);margin:8px 16px 0}
+.foot.c{text-align:center;margin-top:12px}
+.card{background:var(--card);border-radius:18px;overflow:hidden}
+.back{font-size:17px;color:var(--sec);padding:0 0 14px;display:block}
+
+.group .row{display:flex;align-items:center;gap:12px;padding:14px 18px;position:relative;transition:background .2s,opacity .3s;width:100%}
+.group .row.top{align-items:flex-start}
+.group .row+.row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--sep)}
+.group button.row:active{background:var(--fill)}
+.row .main{flex:1;min-width:0}
+.row .sub{font-size:13px;color:var(--sec);margin-top:2px}
+.row .val{font-size:17px;color:var(--sec);white-space:nowrap}
+.row.done .main>div:first-child{color:var(--sec)}
+.row.off{opacity:.5}
+.row .idx{color:var(--sec);width:14px}
+.chev{color:var(--ter);font-size:22px;line-height:1}
+.pos{color:var(--pos)!important}.neg{color:var(--neg)!important}
+
+.ck{position:relative;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ter);flex:none;display:grid;place-items:center;transition:transform .3s var(--spring),background .3s,border-color .3s}
+button.ck{border-color:var(--text)}
+button.ck:active{transform:scale(.8)}
+.ck.on{background:var(--pos);border-color:var(--pos)}
+.ck svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+.ck.flash{animation:bump .6s var(--spring)}
+.ck.flash svg{stroke-dashoffset:24;animation:draw .4s var(--ease) .12s forwards}
+.ck.flash::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--pos);animation:ringOut .7s var(--ease) forwards}
+@keyframes bump{0%{transform:scale(.5)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes ringOut{to{transform:scale(2.6);opacity:0}}
+
+.metrics{display:grid;grid-template-columns:repeat(3,1fr)}
+.metric{padding:16px 18px;position:relative;min-width:0}
+.metric+.metric::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:.5px;background:var(--sep)}
+.metric b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.metric b.s{font-size:19px;line-height:34px}
+.metric b small{font-size:17px;color:var(--sec);font-weight:500}
+.metric span{font-size:13px;color:var(--sec)}
+.daybar{height:3px;background:var(--fill)}
+.daybar i{display:block;height:100%;background:var(--text);transition:width .6s var(--ease)}
+.daybar i.over{background:var(--neg)}
+
+.btn{display:block;width:100%;padding:16px;border-radius:14px;background:var(--inv);color:var(--invt);font-weight:600;font-size:17px;text-align:center;transition:transform .25s var(--spring),opacity .2s}
+.btn:active{transform:scale(.97);opacity:.85}
+.btn.sec{background:var(--card);color:var(--text)}
+.btn.dis{opacity:.3}
+.btns{display:flex;gap:10px}
+.link{display:block;width:100%;padding:14px;color:var(--sec);font-size:15px;text-align:center}
+
+.notice{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;margin-bottom:12px}
+.notice .x{color:var(--ter);font-size:22px;padding:0 4px}
+
+.sw{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:none;transition:background .3s}
+.sw i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .35s var(--spring)}
+.sw.on{background:var(--pos)}
+.sw.on i{transform:translateX(20px)}
+.time,.numin{-webkit-appearance:none;appearance:none;background:var(--fill);border-radius:8px;padding:6px 10px;font-size:17px;font-variant-numeric:tabular-nums;text-align:center;flex:none}
+.numin{width:96px;text-align:right}
+.name{display:block;width:100%;font-size:34px;font-weight:700;letter-spacing:-.025em;margin:4px 0 26px;padding:0}
+.name::placeholder,.numin::placeholder{color:var(--ter)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{flex:1;min-width:40px;padding:11px 6px;border-radius:12px;background:var(--card);font-size:15px;font-weight:500;text-align:center;transition:background .25s,color .25s,transform .25s var(--spring)}
+.chip.w{flex:1 1 30%}.chip.h{flex:1 1 45%}
+.chip small{display:block;font-size:12px;font-weight:400;opacity:.6;margin-top:1px}
+.chip:active{transform:scale(.93)}
+.chip.on{background:var(--inv);color:var(--invt)}
+.step{display:flex;align-items:center;gap:14px}
+.step button{width:32px;height:32px;border-radius:50%;background:var(--fill);text-align:center;font-size:20px;line-height:1}
+
+.stat-row{padding:15px 18px;position:relative}
+.stat-row+.stat-row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--sep)}
+.stat-row .top{display:flex;justify-content:space-between;align-items:baseline}
+.stat-row .lv{font-size:13px;color:var(--sec);margin-left:8px}
+.stat-row .v{font-size:17px;font-weight:600}
+.bar{height:4px;border-radius:2px;background:var(--fill);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:2px;background:var(--text);transform-origin:left;animation:grow 1.1s var(--ease) both;animation-delay:calc(var(--i,0)*60ms + .25s)}
+.bar i.over{background:var(--neg)}
+@keyframes grow{from{transform:scaleX(0)}}
+
+.radar{display:block;width:100%;max-width:360px;margin:6px auto 0}
+.radar .grid{fill:none;stroke:var(--sep);stroke-width:1}
+.radar .poly{fill:var(--text);fill-opacity:.08;stroke:var(--text);stroke-width:1.6;stroke-linejoin:round;transform-origin:180px 152px;animation:pop 1.1s var(--ease) .25s both}
+.radar text{fill:var(--sec);font-size:11px;font-weight:500;letter-spacing:.02em}
+@keyframes pop{from{transform:scale(0) rotate(-40deg);opacity:0}}
+.rank-line{display:flex;border-top:.5px solid var(--sep)}
+.rank-line>div{flex:1;padding:16px 18px}
+.rank-line>div+div{border-left:.5px solid var(--sep)}
+.rank-line b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em}
+.rank-line span{font-size:13px;color:var(--sec)}
+
+.kcal{display:flex;align-items:center;gap:20px;padding:20px 18px}
+.kcal svg{width:96px;height:96px;transform:rotate(-90deg);flex:none}
+.kcal circle{fill:none;stroke-width:7;stroke-linecap:round}
+.kcal .ringb{stroke:var(--fill)}
+.kcal .ringp{stroke:var(--text);stroke-dasharray:264;animation:ringIn 1.2s var(--ease) .2s both}
+@keyframes ringIn{from{stroke-dashoffset:264}}
+.kcal b{display:block;font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.kcal span{font-size:13px;color:var(--sec)}
+.macro{padding:0 18px 16px}
+.macro .top{display:flex;justify-content:space-between;font-size:15px}
+.macro .top span:last-child{color:var(--sec)}
+.macro .bar{margin:6px 0 12px}
+.big{font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.05}
+
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;padding:8px 8px calc(8px + var(--safe-b));
+  background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);
+  border-top:.5px solid var(--sep);transform:translateY(110%);transition:transform .6s var(--ease)}
+#tabs.on{transform:none}
+#pill{position:absolute;top:5px;left:8px;width:calc((100% - 16px)/3);height:50px;border-radius:14px;background:var(--fill);transition:transform .55s var(--spring)}
+#tabs button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:500;color:var(--sec);padding:4px 0;transition:color .25s}
+#tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--spring)}
+#tabs button.on{color:var(--text)}
+#tabs button.on svg{transform:translateY(-1px) scale(1.1)}
+#tabs button:active svg{transform:scale(.85)}
+
+.ob{min-height:calc(100vh - 140px);display:flex;flex-direction:column}
+.ob .grow{flex:1;min-height:24px}
+.progress{height:3px;background:var(--fill);border-radius:2px;overflow:hidden;margin-bottom:36px}
+.progress i{display:block;height:100%;background:var(--text);transition:width .5s var(--ease)}
+.q{font-size:26px;font-weight:600;letter-spacing:-.022em;line-height:1.2;margin-top:10px}
+.hero-mark{font-size:52px;font-weight:700;letter-spacing:-.04em;margin-top:18vh}
+.hero-sub{font-size:19px;color:var(--sec);margin-top:8px;line-height:1.4}
+
+.opt{transition:background .25s}
+.opt.ok{background:var(--posbg)!important}
+.opt.bad{background:var(--negbg)!important}
+.opt.sel{background:var(--inv)!important;color:var(--invt)}
+.result{text-align:center;padding-top:12vh}
+.result .bigr{font-size:64px;font-weight:700;letter-spacing:-.04em}
+.result .line{font-size:19px;color:var(--sec);margin:6px 0 40px}
+.check{width:56px;height:56px;margin:0 auto 18px;display:block}
+.check circle{fill:none;stroke:var(--pos);stroke-width:2;stroke-dasharray:166;stroke-dashoffset:166;animation:draw .7s var(--ease) .3s forwards}
+.check path{fill:none;stroke:var(--pos);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .45s var(--ease) .8s forwards}
+
+.toast{position:fixed;left:50%;top:38%;z-index:60;transform:translate(-50%,-50%);font-size:44px;font-weight:700;letter-spacing:-.03em;color:var(--pos);pointer-events:none;white-space:nowrap;animation:float 1.5s var(--ease) forwards}
+.toast.sm{font-size:24px}
+@keyframes float{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-140%)}}
+.empty{color:var(--sec);text-align:center;padding:40px 0}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:18px;padding:14px 16px 16px;text-align:left;transition:transform .25s var(--spring)}
+.tile:active{transform:scale(.96)}
+.tile:last-child:nth-child(odd){grid-column:1 / -1}
+.tile .tn{font-size:13px;color:var(--sec);font-weight:500}
+.tile .tv{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.15;margin-top:2px}
+.tile .ts{font-size:13px;color:var(--sec);margin-top:1px}
+.guide .gart{background:var(--card);border-radius:22px;padding:22px;margin-top:6px}
+.guide .gart svg{display:block;width:100%;max-height:30vh}
+.gl{fill:none;stroke:var(--sep);stroke-width:1}
+.gf{fill:var(--text);fill-opacity:.1;stroke:var(--text);stroke-width:1.8;stroke-linejoin:round}
+.gc{fill:var(--fill)}.gt{fill:var(--ter)}.go{fill:none;stroke:var(--text);stroke-width:1.5}
+.gok{fill:var(--pos)}.gck{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gline{fill:none;stroke:var(--text);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gdot{fill:var(--neg)}.gneg{fill:var(--neg);font-size:17px;font-weight:700}
+.dots{display:flex;gap:6px;justify-content:center;margin-bottom:18px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--ter);transition:all .3s}
+.dots i.on{width:18px;border-radius:3px;background:var(--text)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--card);border-radius:18px;padding:14px 16px}
+.kpi b{display:block;font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1.15}
+.kpi span{font-size:13px;color:var(--sec)}
+.kpi small{display:block;font-size:12px;color:var(--sec);opacity:.8;margin-top:2px}
+.mc{padding:12px 18px}
+.mc+.mc{border-top:.5px solid var(--sep)}
+.mc .mh{display:flex;justify-content:space-between;font-size:13px;color:var(--sec);margin-bottom:8px}
+.mc .mh span:first-child{color:var(--text);font-weight:600}
+.mc .mh b{color:var(--text)}
+.mc svg{display:block;width:100%;height:64px}
+.mc .mb{fill:var(--text);opacity:.85}.mc .mb.sel{opacity:1;fill:var(--pos)}
+.mc .mz{fill:var(--sep)}.mc .hit{fill:transparent}
+.mc .mx{display:flex;justify-content:space-between;font-size:11px;color:var(--sec);margin-top:5px}
+</style>
+</head>
+<body>
+<div id="splash"><svg viewBox="0 0 64 64"><circle class="ring" cx="32" cy="32" r="28"/></svg><div class="word">LVL</div></div>
+<div id="ghost"></div>
+<main id="view"></main>
+<nav id="tabs"></nav>
+
+<script>
+// Оболочка: заставка, проверка доступа и экран оплаты. Самого приложения здесь нет —
+// его код сервер отдаёт только при активном пробном периоде или подписке.
+(() => {
+  const tg = window.Telegram && window.Telegram.WebApp, inTg = !!(tg && tg.initData);
+  const $ = id => document.getElementById(id);
+  const h = (new Date().getUTCHours() + 3) % 24, dark = h >= 15 || h < 6;       // тёмная с 15:00 до 06:00 по Москве
+  document.documentElement.classList.toggle('dark', dark);
+  if (tg) { try { tg.ready(); tg.expand(); const bg = dark ? '#000000' : '#f5f5f7'; tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (e) {} }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const hap = t => { try { tg.HapticFeedback.notificationOccurred(t); } catch (e) {} };
+  let acc = null, stats = null;
+
+  async function api(path, body) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+    try {
+      const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: tg.initData, ...(body || {}) }), signal: c.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+  function hideSplash() { const sp = $('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 750); } }
+  function screen(html) {
+    hideSplash(); $('tabs').classList.remove('on');
+    $('view').innerHTML = `<div class="page fx-step">${html}</div>`;
+    $('view').querySelectorAll('[data-s]').forEach(el => el.onclick = () => actions[el.dataset.s](el));
+  }
+  function radar(vals) {
+    const C = [180, 152], R = 92, N = vals.length, pt = (i, r) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return (C[0] + r * Math.cos(a)).toFixed(1) + ',' + (C[1] + r * Math.sin(a)).toFixed(1); };
+    const poly = f => vals.map((v, i) => pt(i, f(v))).join(' ');
+    return `<svg class="radar" viewBox="0 0 360 304">${[.25, .5, .75, 1].map(f => `<polygon class="grid" points="${poly(() => R * f)}"/>`).join('')}<polygon class="poly" points="${poly(v => R * Math.max(.04, v / 999))}"/></svg>`;
+  }
+  const fmtAvg = v => String(Math.floor(v)).padStart(3, '0');
+  function paywall() {
+    const paid = acc.paidUntil > 0, avg = stats ? stats.reduce((a, b) => a + b, 0) / stats.length : 0;
+    const f = (a, b) => `<div class="row"><div class="main">${a}<div class="sub">${b}</div></div></div>`;
+    screen(`<div class="ob">
+      <div class="eyebrow rv">${paid ? 'Подписка закончилась' : 'Пробный период закончился'}</div>
+      <div class="title rv" style="--i:1">Продолжим прокачку</div>
+      ${stats ? `<div class="card rv" style="--i:2">${radar(stats)}<div class="rank-line"><div><b class="num">${fmtAvg(avg)}</b><span>Среднее</span></div></div></div>
+        <div class="foot rv" style="--i:2">Персонаж и прогресс сохранены.</div>` : ''}
+      <div class="rv" style="--i:3;margin-top:20px">
+        <button class="btn" data-s="pay">Оформить за ${acc.price}⭐ в месяц</button>
+        <div class="foot c">Списывается раз в 30 дней. Отменить можно в любой момент.</div>
+        <button class="link" data-s="invite">Пригласить друга — +${acc.refDays} дня бесплатно</button></div>
+      <div class="card group rv" style="--i:4;margin-top:12px">
+        ${f('Рутина и напоминания', 'Бот напомнит о привычках, еде и заданиях')}
+        ${f('Уроки и задания', 'Каждый день, сложнее с ростом уровня')}
+        ${f('Питание и финансы', 'КБЖУ по приёмам пищи и учёт денег')}</div></div>`);
+  }
+  let paying = false;
+  const actions = {
+    pay(el) {
+      if (paying) return; paying = true; el.classList.add('dis');
+      const done = () => { paying = false; el.classList.remove('dis'); };
+      api('invoice').then(r => tg.openInvoice(r.link, async st => {
+        if (st !== 'paid') { done(); if (st === 'failed') hap('error'); return; }
+        hap('success'); el.textContent = 'Проверяем оплату…';
+        for (let i = 0; i < 12; i++) { if (await start(true)) return; await sleep(1500); }
+        done(); el.textContent = 'Оплата обрабатывается. Нажми ещё раз через минуту';
+      })).catch(() => { done(); hap('error'); try { tg.showAlert('Не получилось открыть оплату. Попробуй ещё раз.'); } catch (e) {} });
+    },
+    invite() {
+      const link = `https://t.me/${acc.bot}?start=ref_${acc.id}`;
+      const url = 'https://t.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent(`Прокачиваю жизнь как RPG в LVL. Заходи по ссылке — получишь +${acc.refDays} дня бесплатно.`);
+      try { tg.openTelegramLink(url); } catch (e) { window.open(url, '_blank'); }
+    },
+    retry() { location.reload(); },
+  };
+  // запрашивает приложение; true — доступ есть и приложение запущено
+  async function start(afterPay) {
+    let r;
+    try { r = await api('app'); } catch (e) {
+      if (!afterPay) screen(`<div class="ob"><div class="grow"><div class="hero-mark">LVL</div><div class="hero-sub">Нет связи с сервером.</div></div><button class="btn" data-s="retry">Повторить</button></div>`);
+      return false;
+    }
+    acc = r.acc; stats = r.stats || null;
+    if (!r.code) { if (!afterPay) paywall(); return false; }
+    window.__LVL_ACC = acc; window.__LVL_UNLOCKED = !!afterPay;
+    if (afterPay) $('view').innerHTML = '';
+    new Function(r.code)();
+    return true;
+  }
+  if (!inTg) {
+    screen(`<div class="ob"><div class="grow"><div class="hero-mark rv">LVL</div><div class="hero-sub rv" style="--i:1">Приложение работает внутри Telegram.</div></div>
+      <a class="btn rv" style="--i:2;text-decoration:none" id="tgLink" href="https://t.me/">Открыть в Telegram</a></div>`);
+    fetch('/api/info').then(r => r.json()).then(j => { if (j.bot) $('tgLink').href = 'https://t.me/' + j.bot; }).catch(() => {});
+  } else start(false);
+})();
+</script>
+</body>
+</html>

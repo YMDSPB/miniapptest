@@ -2,7 +2,7 @@
 
 Telegram Mini App: геймификация рутины, подписка в Telegram Stars, бот с напоминаниями.
 
-- `src/app.html` — приложение; `src/lessons.json`, `src/quests.json` — контент
+- `src/shell.html` — публичная оболочка (заставка, оплата); `src/app.js` — приложение, отдаётся сервером только при доступе; `src/lessons.json`, `src/quests.json` — контент
 - `server/` — бот и API (`/api/me`, `/api/sync`, `/api/invoice`, `/api/bot`, `/api/cron`, `/api/setup`, `/api/info`)
 - `assets/` — статика (заставка для приветствия бота)
 - `node build.js` собирает `.vercel/output` (Vercel Build Output API)

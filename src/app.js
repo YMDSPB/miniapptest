@@ -1,235 +1,19 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>LVL</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-:root{
-  --bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--sec:#86868b;--ter:#c7c7cc;--sep:rgba(60,60,67,.12);
-  --fill:rgba(118,118,128,.12);--inv:#1d1d1f;--invt:#fff;--pos:#28a745;--neg:#e5484d;
-  --posbg:rgba(40,167,69,.14);--negbg:rgba(229,72,77,.14);
-  --glass:rgba(249,249,251,.78);--ease:cubic-bezier(.22,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);
-  --safe-b:var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
-}
-.dark{--bg:#000;--card:#1c1c1e;--text:#f5f5f7;--sec:#8e8e93;--ter:#48484a;--sep:rgba(84,84,88,.45);
-  --fill:rgba(118,118,128,.24);--inv:#f5f5f7;--invt:#000;--pos:#32d74b;--neg:#ff453a;
-  --posbg:rgba(50,215,75,.18);--negbg:rgba(255,69,58,.18);--glass:rgba(18,18,20,.72)}
-*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
-html,body{background:var(--bg);color:var(--text)}
-body{font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
-  -webkit-font-smoothing:antialiased;letter-spacing:-.01em;overflow-x:hidden}
-.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
-input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text;outline:none;border:0;background:none}
-input[type=number]{-moz-appearance:textfield}
-input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none}
-.dark input{color-scheme:dark}
-
-#splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
-#splash svg{width:64px;height:64px;transform:rotate(-90deg)}
-#splash .ring{fill:none;stroke:var(--text);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:176;stroke-dashoffset:176;animation:draw 1s var(--ease) .1s forwards}
-#splash .word{font-weight:600;font-size:15px;letter-spacing:.42em;margin-left:.42em;opacity:0;animation:fade .7s var(--ease) .55s forwards}
-#splash.out{animation:splashOut .7s var(--ease) forwards}
-@keyframes draw{to{stroke-dashoffset:0}}
-@keyframes fade{to{opacity:1}}
-@keyframes splashOut{to{opacity:0;transform:scale(1.5);filter:blur(14px);visibility:hidden}}
-
-/* pages & transitions */
-#view{position:relative;z-index:2}
-#ghost{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
-.page{min-height:100vh;background:var(--bg);padding:calc(var(--tg-content-safe-area-inset-top,0px) + 20px) 20px calc(110px + var(--safe-b))}
-#ghost .page{position:absolute;left:0;right:0}
-.rv{animation:rise .7s var(--ease) both;animation-delay:calc(var(--i,0)*50ms)}
-@keyframes rise{from{opacity:0;transform:translateY(16px)}}
-.still .rv,.still .bar i,.still .poly,.still .ringp{animation:none!important}
-
-.g-tab{animation:gTab .36s var(--ease) forwards;transform-origin:50% 40vh}
-@keyframes gTab{to{opacity:0;transform:scale(.88);filter:blur(14px)}}
-.fx-tab .rv{animation:flip .8s var(--ease) both;animation-delay:calc(var(--i,0)*55ms + 80ms);transform-origin:50% 0}
-@keyframes flip{from{opacity:0;transform:perspective(900px) rotateX(-38deg) translateY(40px) scale(.92);filter:blur(5px)}}
-
-.g-push{animation:gPush .62s var(--ease) forwards;transform-origin:50% 40vh}
-@keyframes gPush{to{transform:scale(.9);filter:brightness(.5)}}
-.fx-push{animation:reveal .62s var(--ease) both}
-@keyframes reveal{from{clip-path:circle(0px at var(--ox) var(--oy))}to{clip-path:circle(150vmax at var(--ox) var(--oy))}}
-.fx-push .rv{animation-delay:calc(var(--i,0)*50ms + 200ms)}
-
-.g-pop{animation:conceal .5s var(--ease) forwards}
-@keyframes conceal{from{clip-path:circle(150vmax at var(--ox) var(--oy))}to{clip-path:circle(0px at var(--ox) var(--oy))}}
-.fx-pop{animation:popIn .55s var(--ease) both;transform-origin:50% 40vh}
-.fx-pop .rv,.fx-pop .bar i,.fx-pop .poly,.fx-pop .ringp{animation:none}
-@keyframes popIn{from{transform:scale(.9);filter:brightness(.5)}}
-
-.g-step{animation:gStep .4s var(--ease) forwards}
-@keyframes gStep{to{opacity:0;transform:translateY(-60px) scale(.94);filter:blur(10px)}}
-.fx-step .rv{animation:stepIn .7s var(--ease) both;animation-delay:calc(var(--i,0)*60ms + 120ms)}
-@keyframes stepIn{from{opacity:0;transform:translateY(46px) scale(.96);filter:blur(6px)}}
-
-.eyebrow{font-size:13px;font-weight:600;color:var(--sec);text-transform:uppercase;letter-spacing:.04em}
-.title{font-size:34px;font-weight:700;letter-spacing:-.025em;line-height:1.1;margin:4px 0 26px}
-.section{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:.04em;margin:30px 16px 8px}
-.foot{font-size:13px;color:var(--sec);margin:8px 16px 0}
-.foot.c{text-align:center;margin-top:12px}
-.card{background:var(--card);border-radius:18px;overflow:hidden}
-.back{font-size:17px;color:var(--sec);padding:0 0 14px;display:block}
-
-.group .row{display:flex;align-items:center;gap:12px;padding:14px 18px;position:relative;transition:background .2s,opacity .3s;width:100%}
-.group .row.top{align-items:flex-start}
-.group .row+.row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--sep)}
-.group button.row:active{background:var(--fill)}
-.row .main{flex:1;min-width:0}
-.row .sub{font-size:13px;color:var(--sec);margin-top:2px}
-.row .val{font-size:17px;color:var(--sec);white-space:nowrap}
-.row.done .main>div:first-child{color:var(--sec)}
-.row.off{opacity:.5}
-.row .idx{color:var(--sec);width:14px}
-.chev{color:var(--ter);font-size:22px;line-height:1}
-.pos{color:var(--pos)!important}.neg{color:var(--neg)!important}
-
-.ck{position:relative;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--ter);flex:none;display:grid;place-items:center;transition:transform .3s var(--spring),background .3s,border-color .3s}
-button.ck{border-color:var(--text)}
-button.ck:active{transform:scale(.8)}
-.ck.on{background:var(--pos);border-color:var(--pos)}
-.ck svg{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
-.ck.flash{animation:bump .6s var(--spring)}
-.ck.flash svg{stroke-dashoffset:24;animation:draw .4s var(--ease) .12s forwards}
-.ck.flash::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--pos);animation:ringOut .7s var(--ease) forwards}
-@keyframes bump{0%{transform:scale(.5)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
-@keyframes ringOut{to{transform:scale(2.6);opacity:0}}
-
-.metrics{display:grid;grid-template-columns:repeat(3,1fr)}
-.metric{padding:16px 18px;position:relative;min-width:0}
-.metric+.metric::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:.5px;background:var(--sep)}
-.metric b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
-.metric b.s{font-size:19px;line-height:34px}
-.metric b small{font-size:17px;color:var(--sec);font-weight:500}
-.metric span{font-size:13px;color:var(--sec)}
-.daybar{height:3px;background:var(--fill)}
-.daybar i{display:block;height:100%;background:var(--text);transition:width .6s var(--ease)}
-.daybar i.over{background:var(--neg)}
-
-.btn{display:block;width:100%;padding:16px;border-radius:14px;background:var(--inv);color:var(--invt);font-weight:600;font-size:17px;text-align:center;transition:transform .25s var(--spring),opacity .2s}
-.btn:active{transform:scale(.97);opacity:.85}
-.btn.sec{background:var(--card);color:var(--text)}
-.btn.dis{opacity:.3}
-.btns{display:flex;gap:10px}
-.link{display:block;width:100%;padding:14px;color:var(--sec);font-size:15px;text-align:center}
-
-.notice{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;margin-bottom:12px}
-.notice .x{color:var(--ter);font-size:22px;padding:0 4px}
-
-.sw{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:none;transition:background .3s}
-.sw i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .35s var(--spring)}
-.sw.on{background:var(--pos)}
-.sw.on i{transform:translateX(20px)}
-.time,.numin{-webkit-appearance:none;appearance:none;background:var(--fill);border-radius:8px;padding:6px 10px;font-size:17px;font-variant-numeric:tabular-nums;text-align:center;flex:none}
-.numin{width:96px;text-align:right}
-.name{display:block;width:100%;font-size:34px;font-weight:700;letter-spacing:-.025em;margin:4px 0 26px;padding:0}
-.name::placeholder,.numin::placeholder{color:var(--ter)}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{flex:1;min-width:40px;padding:11px 6px;border-radius:12px;background:var(--card);font-size:15px;font-weight:500;text-align:center;transition:background .25s,color .25s,transform .25s var(--spring)}
-.chip.w{flex:1 1 30%}.chip.h{flex:1 1 45%}
-.chip small{display:block;font-size:12px;font-weight:400;opacity:.6;margin-top:1px}
-.chip:active{transform:scale(.93)}
-.chip.on{background:var(--inv);color:var(--invt)}
-.step{display:flex;align-items:center;gap:14px}
-.step button{width:32px;height:32px;border-radius:50%;background:var(--fill);text-align:center;font-size:20px;line-height:1}
-
-.stat-row{padding:15px 18px;position:relative}
-.stat-row+.stat-row::before{content:"";position:absolute;top:0;left:18px;right:0;height:.5px;background:var(--sep)}
-.stat-row .top{display:flex;justify-content:space-between;align-items:baseline}
-.stat-row .lv{font-size:13px;color:var(--sec);margin-left:8px}
-.stat-row .v{font-size:17px;font-weight:600}
-.bar{height:4px;border-radius:2px;background:var(--fill);margin-top:10px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:2px;background:var(--text);transform-origin:left;animation:grow 1.1s var(--ease) both;animation-delay:calc(var(--i,0)*60ms + .25s)}
-.bar i.over{background:var(--neg)}
-@keyframes grow{from{transform:scaleX(0)}}
-
-.radar{display:block;width:100%;max-width:360px;margin:6px auto 0}
-.radar .grid{fill:none;stroke:var(--sep);stroke-width:1}
-.radar .poly{fill:var(--text);fill-opacity:.08;stroke:var(--text);stroke-width:1.6;stroke-linejoin:round;transform-origin:180px 152px;animation:pop 1.1s var(--ease) .25s both}
-.radar text{fill:var(--sec);font-size:11px;font-weight:500;letter-spacing:.02em}
-@keyframes pop{from{transform:scale(0) rotate(-40deg);opacity:0}}
-.rank-line{display:flex;border-top:.5px solid var(--sep)}
-.rank-line>div{flex:1;padding:16px 18px}
-.rank-line>div+div{border-left:.5px solid var(--sep)}
-.rank-line b{display:block;font-size:28px;font-weight:600;letter-spacing:-.02em}
-.rank-line span{font-size:13px;color:var(--sec)}
-
-.kcal{display:flex;align-items:center;gap:20px;padding:20px 18px}
-.kcal svg{width:96px;height:96px;transform:rotate(-90deg);flex:none}
-.kcal circle{fill:none;stroke-width:7;stroke-linecap:round}
-.kcal .ringb{stroke:var(--fill)}
-.kcal .ringp{stroke:var(--text);stroke-dasharray:264;animation:ringIn 1.2s var(--ease) .2s both}
-@keyframes ringIn{from{stroke-dashoffset:264}}
-.kcal b{display:block;font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:1}
-.kcal span{font-size:13px;color:var(--sec)}
-.macro{padding:0 18px 16px}
-.macro .top{display:flex;justify-content:space-between;font-size:15px}
-.macro .top span:last-child{color:var(--sec)}
-.macro .bar{margin:6px 0 12px}
-.big{font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.05}
-
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;padding:8px 8px calc(8px + var(--safe-b));
-  background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);
-  border-top:.5px solid var(--sep);transform:translateY(110%);transition:transform .6s var(--ease)}
-#tabs.on{transform:none}
-#pill{position:absolute;top:5px;left:8px;width:calc((100% - 16px)/5);height:50px;border-radius:14px;background:var(--fill);transition:transform .55s var(--spring)}
-#tabs button{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;font-weight:500;color:var(--sec);padding:4px 0;transition:color .25s}
-#tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .45s var(--spring)}
-#tabs button.on{color:var(--text)}
-#tabs button.on svg{transform:translateY(-1px) scale(1.1)}
-#tabs button:active svg{transform:scale(.85)}
-
-.ob{min-height:calc(100vh - 140px);display:flex;flex-direction:column}
-.ob .grow{flex:1;min-height:24px}
-.progress{height:3px;background:var(--fill);border-radius:2px;overflow:hidden;margin-bottom:36px}
-.progress i{display:block;height:100%;background:var(--text);transition:width .5s var(--ease)}
-.q{font-size:26px;font-weight:600;letter-spacing:-.022em;line-height:1.2;margin-top:10px}
-.hero-mark{font-size:52px;font-weight:700;letter-spacing:-.04em;margin-top:18vh}
-.hero-sub{font-size:19px;color:var(--sec);margin-top:8px;line-height:1.4}
-
-.opt{transition:background .25s}
-.opt.ok{background:var(--posbg)!important}
-.opt.bad{background:var(--negbg)!important}
-.opt.sel{background:var(--inv)!important;color:var(--invt)}
-.result{text-align:center;padding-top:12vh}
-.result .bigr{font-size:64px;font-weight:700;letter-spacing:-.04em}
-.result .line{font-size:19px;color:var(--sec);margin:6px 0 40px}
-.check{width:56px;height:56px;margin:0 auto 18px;display:block}
-.check circle{fill:none;stroke:var(--pos);stroke-width:2;stroke-dasharray:166;stroke-dashoffset:166;animation:draw .7s var(--ease) .3s forwards}
-.check path{fill:none;stroke:var(--pos);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .45s var(--ease) .8s forwards}
-
-.toast{position:fixed;left:50%;top:38%;z-index:60;transform:translate(-50%,-50%);font-size:44px;font-weight:700;letter-spacing:-.03em;color:var(--pos);pointer-events:none;white-space:nowrap;animation:float 1.5s var(--ease) forwards}
-.toast.sm{font-size:24px}
-@keyframes float{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}20%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-140%)}}
-.empty{color:var(--sec);text-align:center;padding:40px 0}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-</style>
-</head>
-<body>
-<div id="splash"><svg viewBox="0 0 64 64"><circle class="ring" cx="32" cy="32" r="28"/></svg><div class="word">LVL</div></div>
-<div id="ghost"></div>
-<main id="view"></main>
-<nav id="tabs"></nav>
-
-<script>
 const tg = window.Telegram && window.Telegram.WebApp;
 const inTg = !!(tg && tg.initData);
 const uid = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 'local';
 const cs = inTg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
 const $ = id => document.getElementById(id);
 
+// тёмная тема с 15:00 до 06:00 по Москве (UTC+3), светлая — днём
 function applyTheme(){
-  const dark = inTg && tg.colorScheme ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const h = (new Date().getUTCHours() + 3) % 24, dark = h >= 15 || h < 6;
   document.documentElement.classList.toggle('dark', dark);
   const bg = dark ? '#000000' : '#f5f5f7';
   try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg); } catch(e){}
 }
 if (tg) { try { tg.ready(); tg.expand(); tg.onEvent('themeChanged', applyTheme); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch(e){} }
 applyTheme();
+setInterval(applyTheme, 60000);
 
 /* ================= content ================= */
 const STATS = [{k:'str',n:'Сила'},{k:'end',n:'Выносливость'},{k:'int',n:'Интеллект'},{k:'dis',n:'Дисциплина'},{k:'cha',n:'Харизма'},{k:'spi',n:'Дух'},{k:'fin',n:'Финансы'}];
@@ -308,6 +92,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 function rng(seed){ let h=2166136261; for (const c of String(seed)) h=Math.imul(h^c.charCodeAt(0),16777619);
   return () => { h+=0x6D2B79F5; let t=h; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
 const shuffle = (a, r) => { a = a.slice(); for (let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+const plural = (n,a,b,c) => { const m=n%10, h=n%100; return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c; };
 const rankOf = a => a<150?'E':a<300?'D':a<450?'C':a<600?'B':a<800?'A':'S';
 const tierOf = v => Math.min(4, Math.floor(v/200));
 const avgOf = () => STATS.reduce((s,x)=>s+S.stats[x.k],0)/STATS.length;
@@ -345,7 +130,7 @@ function wipe(){ for (const x in K) { try { localStorage.removeItem(K[x]); } cat
 /* ================= state & rules ================= */
 let S = null;
 const ui = { tab:'today', ob:null, stack:[], notice:null, flash:null, lock:false, px:195, py:400, nd:null };
-const TABS = ['today','food','fin','profile','settings'];
+const TABS = ['today','char','settings'];
 // опыт: намеренно мало. Множитель (1 − стат/1050)² режет рост на высоких значениях
 const XP = {habit:2, meal:1, plan:3, quest:5, lesson:7, fin:2};
 const PEN = {habit:2, habitStep:1, habitMax:6, quest:1, lesson:1, meal:.5, fin:1, absent:1};
@@ -467,9 +252,9 @@ function sweep(){                                   // всё, что завис
   return bad;
 }
 function tick(){
-  if (!S || ui.ob || locked()) return;
+  if (!S || ui.ob) return;
   if (sweep()) hap.bad();
-  if (!cur() && (ui.tab === 'today' || ui.tab === 'food') && !ui.lock) show({still:true});
+  const c = cur(); if (!ui.lock && ((!c && ui.tab === 'today') || (c && (c.t === 'stat' || c.t === 'foodv')))) show({still:true});
 }
 
 function doneHabit(i){
@@ -480,7 +265,7 @@ function doneHabit(i){
 }
 function doneQuest(i){
   const q = S.day.q[i]; if (!q || q.st !== null || q.t !== 'q') return;
-  const g = gain(q.k, XP.quest); add(q.k, g); q.st = 'd'; q.v = g;
+  const g = gain(q.k, XP.quest * (q.x ? .6 : 1)); add(q.k, g); q.st = 'd'; q.v = g;
   log({d:today(), t:'q', k:q.k, r:q.r, i:q.i, v:g}); save(); hap.ok(); toast('+'+fmtG(g)); ui.flash = 'q'+i; show({still:true});
 }
 function finishLesson(){
@@ -508,10 +293,10 @@ const ICONS = {
   today:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
   food:'<path d="M7 3v7a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2.2 1.2-3.5 4-3.5 7.5 0 1.4 1.2 2.5 3.5 2.5"/>',
   fin:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
-  profile:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M12 8.5l3 1.7v3.6l-3 1.7-3-1.7v-3.6z"/>',
+  char:'<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M12 8.5l3 1.7v3.6l-3 1.7-3-1.7v-3.6z"/>',
   settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
-const TAB_NAMES = {today:'Сегодня', food:'Питание', fin:'Финансы', profile:'Профиль', settings:'Настройки'};
+const TAB_NAMES = {today:'Сегодня', char:'Персонаж', settings:'Настройки'};
 const CHECK = '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 const backBtn = () => inTg ? '' : '<button class="back" data-a="back">‹ Назад</button>';
 const setBack = on => { try { on ? tg.BackButton.show() : tg.BackButton.hide(); } catch(e){} };
@@ -565,8 +350,6 @@ function mount(html, {fx='tab', still=false, o}={}){
 }
 function show(opt={}){
   const tabs = $('tabs'), sub = cur();
-  if (!inTg) { tabs.classList.remove('on'); return mount(outsideView(), {fx:'step', ...opt}); }
-  if (locked()) { tabs.classList.remove('on'); setBack(false); return mount(paywallView(), {fx:'step', ...opt}); }
   if (ui.ob) { tabs.classList.remove('on'); setBack(ui.ob.step >= 1); return mount(onboardView(), {fx:'step', ...opt}); }
   if (sub) { tabs.classList.remove('on'); setBack(true); return mount(SUBS[sub.t](sub), opt); }
   tabs.classList.add('on'); setBack(false);
@@ -609,47 +392,56 @@ function mealRows(){
   }).join('');
 }
 
+function habitRow(h, n){
+  const now = nowMin(); let cls = '', sub = SN[h.k], right;
+  if (h.st === 'd') { cls = 'done'; right = `<span class="val num pos">+${fmtG(h.v)}</span>${ck('h'+n, true)}`; }
+  else if (h.st === 'm') { cls = 'off'; sub = 'Пропущено'; right = `<span class="val num neg">−${fmtG(h.v)}</span>`; }
+  else if (h.st === 'x') { cls = 'off'; sub = 'С завтрашнего дня'; right = ''; }
+  else if (h.t && now < winOf(h.t)[0]) { sub += ' · с ' + fmtMin(winOf(h.t)[0]); right = `<span class="val num">${h.t}</span>`; }
+  else { if (h.t) sub += ' · до ' + fmtMin(winOf(h.t)[1]); right = `<span class="val num">+${fmtG(gain(h.k, XP.habit))}</span>${ck('h'+n, false, 'hDone', n)}`; }
+  return `<div class="row ${cls}"><div class="main"><div>${esc(h.n)}</div><div class="sub">${sub}</div></div>${right}</div>`;
+}
+function questRow(q, n){
+  if (q.t === 'l') { const L = LESSONS[q.i];
+    const right = q.st === 'd' ? `<span class="val num pos">+${fmtG(q.v)}</span>${ck('q'+n, true)}` : q.st === 'm' ? `<span class="val num neg">−${fmtG(q.v)}</span>`
+      : `<span class="val num">+${fmtG(gain('int', XP.lesson*(q.rv?.5:1)))}</span><span class="chev">›</span>`;
+    return `<button class="row ${q.st==='d'?'done':q.st==='m'?'off':''}" data-a="lesson" data-v="${n}"><div class="main"><div>${L.t}</div><div class="sub">${BR[L.b]} · ${q.st==='m'?'тест не сдан':q.rv?'повторение':'урок и тест'}</div></div>${right}</button>`; }
+  const right = q.st === 'd' ? `<span class="val num pos">+${fmtG(q.v)}</span>${ck('q'+n, true)}` : q.st === 'm' ? `<span class="val num neg">−${fmtG(q.v)}</span>`
+    : `<span class="val num">+${fmtG(gain(q.k, XP.quest * (q.x ? .6 : 1)))}</span>${ck('q'+n, false, 'qDone', n)}`;
+  return `<div class="row ${q.st==='d'?'done':q.st==='m'?'off':''}"><div class="main"><div>${QUESTS[q.k][q.r][q.i]}</div><div class="sub">${SN[q.k]}${q.x ? ' · дополнительное' : ''}</div></div>${right}</div>`;
+}
+function finRow(){
+  const d = S.day, spent = spentOn(d.date);
+  return `<button class="row ${d.fl?'done':''}" data-a="open" data-v="finv"><div class="main"><div>Учёт за день</div><div class="sub num">${d.fl ? `Расход ${fmtN(spent)} ${S.fi.cur}` : 'Записать траты или отметить день без трат'}</div></div>
+    ${d.fl ? `<span class="val num pos">+${fmtG(d.fv||0)}</span>${ck('f', true)}` : `<span class="val num">+${fmtG(gain('fin', XP.fin))}</span><span class="chev">›</span>`}</button>`;
+}
+// сколько дел по характеристике осталось сегодня
+function pendingFor(k){
+  const d = S.day; let n = 0;
+  d.h.forEach(h => { if (h.k === k && h.st === null) n++; });
+  d.q.forEach(q => { if (q.st === null && ((q.t === 'q' && q.k === k) || (q.t === 'l' && k === 'int'))) n++; });
+  if (k === 'end') d.m.forEach(m => { if (m.st === null && !m.e) n++; });
+  if (k === 'fin' && !d.fl) n++;
+  return n;
+}
+
 function todayView(){
-  const d = S.day, now = nowMin(); let i = 0;
+  const d = S.day; let i = 0;
   const hs = d.h.filter(x => x.st !== 'x'), ms = d.m.filter(x => x.st !== 'x');
   const total = hs.length + ms.length + d.q.length + 1;
   const done = hs.filter(x => x.st === 'd').length + ms.filter(x => x.e).length + d.q.filter(x => x.st === 'd').length + (d.fl ? 1 : 0);
-
-  const habits = d.h.map((h, n) => {
-    let cls = '', sub = SN[h.k], right;
-    if (h.st === 'd') { cls = 'done'; right = `<span class="val num pos">+${fmtG(h.v)}</span>${ck('h'+n, true)}`; }
-    else if (h.st === 'm') { cls = 'off'; sub = 'Пропущено'; right = `<span class="val num neg">−${fmtG(h.v)}</span>`; }
-    else if (h.st === 'x') { cls = 'off'; sub = 'С завтрашнего дня'; right = ''; }
-    else if (h.t && now < winOf(h.t)[0]) { sub += ' · с ' + fmtMin(winOf(h.t)[0]); right = `<span class="val num">${h.t}</span>`; }
-    else { if (h.t) sub += ' · до ' + fmtMin(winOf(h.t)[1]); right = `<span class="val num">+${fmtG(gain(h.k, XP.habit))}</span>${ck('h'+n, false, 'hDone', n)}`; }
-    return `<div class="row ${cls}"><div class="main"><div>${esc(h.n)}</div><div class="sub">${sub}</div></div>${right}</div>`;
-  }).join('');
-
-  const quests = d.q.map((q, n) => {
-    if (q.t === 'l') { const L = LESSONS[q.i];
-      const right = q.st === 'd' ? `<span class="val num pos">+${fmtG(q.v)}</span>${ck('q'+n, true)}` : q.st === 'm' ? `<span class="val num neg">−${fmtG(q.v)}</span>`
-        : `<span class="val num">+${fmtG(gain('int', XP.lesson*(q.rv?.5:1)))}</span><span class="chev">›</span>`;
-      return `<button class="row ${q.st==='d'?'done':q.st==='m'?'off':''}" data-a="lesson" data-v="${n}"><div class="main"><div>${L.t}</div><div class="sub">${BR[L.b]} · ${q.st==='m'?'тест не сдан':q.rv?'повторение':'урок и тест'}</div></div>${right}</button>`; }
-    const right = q.st === 'd' ? `<span class="val num pos">+${fmtG(q.v)}</span>${ck('q'+n, true)}` : `<span class="val num">+${fmtG(gain(q.k, XP.quest))}</span>${ck('q'+n, false, 'qDone', n)}`;
-    return `<div class="row ${q.st==='d'?'done':''}"><div class="main"><div>${QUESTS[q.k][q.r][q.i]}</div><div class="sub">${SN[q.k]}</div></div>${right}</div>`;
-  }).join('');
-
-  const spent = spentOn(d.date);
-  const fin = `<button class="row ${d.fl?'done':''}" data-a="tab" data-v="fin"><div class="main"><div>Учёт за день</div><div class="sub num">${d.fl ? `Расход ${fmtN(spent)} ${S.fi.cur}` : 'Записать траты или отметить день без трат'}</div></div>
-    ${d.fl ? `<span class="val num pos">+${fmtG(d.fv||0)}</span>${ck('f', true)}` : `<span class="val num">+${fmtG(gain('fin', XP.fin))}</span><span class="chev">›</span>`}</button>`;
-
   return `<div class="rv" style="--i:${i++}"><div class="eyebrow">${fmtWeekday(d.date)}, ${fmtDay(d.date)}</div><div class="title">Сегодня</div></div>
     ${ui.notice ? `<div class="card notice rv" style="--i:${i++}"><div><div>Пропуски</div><div class="neg num" style="font-size:13px;margin-top:2px">−${fmtG(ui.notice.lost)} в сумме по характеристикам</div></div><button class="x" data-a="closeNotice">×</button></div>` : ''}
     ${trialSoon() ? `<div class="card notice rv" style="--i:${i++}"><div><div>Бесплатно до ${fmtMs(acc.until)}</div><div class="sub" style="font-size:13px;color:var(--sec);margin-top:2px">Дальше ${acc.price}⭐ в месяц</div></div><button class="chip on" style="flex:none;padding:9px 16px" data-a="pay">Оформить</button></div>` : ''}
     <div class="card rv" style="--i:${i++}"><div class="metrics">
-      <div class="metric"><b class="num">${done}<small> / ${total}</small></b><span>Сегодня</span></div>
+      <div class="metric"><b class="num">${done}<small> / ${total}</small></b><span>Сделано</span></div>
       <div class="metric"><b class="num">${S.streak}</b><span>Серия</span></div>
       <div class="metric"><b>${rankOf(avgOf())}</b><span>Ранг</span></div></div>
       <div class="daybar"><i style="width:${done/total*100}%"></i></div></div>
-    ${d.h.length ? `<div class="section rv" style="--i:${i++}">Рутина</div><div class="card group rv" style="--i:${i++}">${habits}</div>` : ''}
+    ${d.h.length ? `<div class="section rv" style="--i:${i++}">Рутина</div><div class="card group rv" style="--i:${i++}">${d.h.map(habitRow).join('')}</div>` : ''}
     ${d.m.length ? `<div class="section rv" style="--i:${i++}">Питание</div><div class="card group rv" style="--i:${i++}">${mealRows()}</div>` : ''}
-    <div class="section rv" style="--i:${i++}">Задания</div><div class="card group rv" style="--i:${i++}">${quests}</div>
-    <div class="section rv" style="--i:${i++}">Финансы</div><div class="card group rv" style="--i:${i++}">${fin}</div>`;
+    <div class="section rv" style="--i:${i++}">Задания</div><div class="card group rv" style="--i:${i++}">${d.q.map(questRow).join('')}</div>
+    <div class="section rv" style="--i:${i++}">Финансы</div><div class="card group rv" style="--i:${i++}">${finRow()}</div>`;
 }
 
 function foodView(){
@@ -688,16 +480,51 @@ function finView(){
     ${list || '<div class="empty rv" style="--i:4">Операций пока нет</div>'}`;
 }
 
-function profileView(){
+function charView(){
   const avg = avgOf();
-  return `<div class="rv"><div class="eyebrow">Персонаж</div><div class="title">Профиль</div></div>
-    <div class="card rv" style="--i:1">${radar()}
-      <div class="rank-line"><div><b>${rankOf(avg)}</b><span>Ранг</span></div><div><b class="num" data-count="${Math.floor(avg)}" data-delay="300">${pad3(avg)}</b><span>Среднее</span></div></div></div>
+  const tile = (st, n) => { const v = S.stats[st.k], p = pendingFor(st.k);
+    return `<button class="tile" data-a="stat" data-v="${st.k}" style="--i:${n}">
+      <div class="tn">${st.n}</div><div class="tv num" data-count="${Math.floor(v)}" data-delay="${200+n*60}">${pad3(v)}</div>
+      <div class="ts">${p ? `${p} ${plural(p,'дело','дела','дел')} сегодня` : `Уровень ${tierOf(v)+1}`}</div>
+      <div class="bar"><i style="--i:${n};width:${v/999*100}%"></i></div></button>`; };
+  return `<div class="rv"><div class="eyebrow">Ранг ${rankOf(avg)} · среднее ${pad3(avg)}</div><div class="title">Персонаж</div></div>
+    <div class="card rv" style="--i:1">${radar()}</div>
     <div class="section rv" style="--i:2">Характеристики</div>
-    <div class="card rv" style="--i:3">${STATS.map((s,n) => `
-      <div class="stat-row" style="--i:${n}"><div class="top"><span>${s.n}<span class="lv">уровень ${tierOf(S.stats[s.k])+1}</span></span><span class="v num" data-count="${Math.floor(S.stats[s.k])}" data-delay="${200+n*60}">${pad3(S.stats[s.k])}</span></div>
-      <div class="bar"><i style="width:${S.stats[s.k]/999*100}%"></i></div></div>`).join('')}</div>
-    <div class="card group rv" style="--i:4;margin-top:30px"><button class="row" data-a="open" data-v="journal"><div class="main">Журнал</div><span class="chev">›</span></button></div>`;
+    <div class="tiles rv" style="--i:3">${STATS.map(tile).join('')}</div>
+    <div class="foot rv" style="--i:3">Нажми на характеристику — там её задания и привычки.</div>`;
+}
+
+// экран одной характеристики
+function statView(sub){
+  const k = sub.k, v = S.stats[k], tr = tierOf(v), d = S.day;
+  const lo = tr * 200, hi = tr === 4 ? 999 : (tr + 1) * 200, pct = Math.min(1, (v - lo) / (hi - lo));
+  const rows = [];
+  d.h.forEach((h, n) => { if (h.k === k) rows.push(habitRow(h, n)); });
+  d.q.forEach((q, n) => { if ((q.t === 'q' && q.k === k) || (q.t === 'l' && k === 'int')) rows.push(questRow(q, n)); });
+  if (k === 'end' && d.m.length) rows.push(mealRows());
+  if (k === 'fin') rows.push(finRow());
+  const extra = k !== 'int' && !d.q.some(q => q.t === 'q' && q.k === k && q.x);
+  const nav = (a, name, val) => `<button class="row" data-a="open" data-v="${a}"><div class="main">${name}</div><span class="val">${val || ''}</span><span class="chev">›</span></button>`;
+  const tools = k === 'end' ? (S.nu ? nav('foodv', 'Питание', fmtN(S.nu.tg[0]) + ' ккал') : nav('nu', 'Настроить питание'))
+    : k === 'fin' ? nav('finv', 'Доходы и расходы') + nav('fi', 'Лимит и валюта', S.fi.lim ? fmtN(S.fi.lim) + ' ' + S.fi.cur : S.fi.cur)
+    : k === 'int' ? nav('br', 'Темы уроков', S.br.length) + `<div class="row"><div class="main">Уроков пройдено</div><div class="val num">${S.ld.length}</div></div>` : '';
+  const hab = S.habits.filter(h => h.k === k);
+  const hist = S.log.filter(e => logStat(e) === k).slice(0, 6).map(e => { const [a, b, val, c] = jLabel(e);
+    return `<div class="row"><div class="main"><div>${a}</div><div class="sub">${e.d === today() ? 'Сегодня' : fmtDay(e.d)}</div></div><div class="val num ${c}">${val}</div></div>`; }).join('');
+  return `${backBtn()}<div class="rv"><div class="eyebrow">Уровень ${tr+1}</div><div class="title">${SN[k]}</div></div>
+    <div class="card rv" style="--i:1"><div style="padding:18px 18px 16px">
+      <div class="big num" data-count="${Math.floor(v)}">${pad3(v)}</div>
+      <div class="sub" style="font-size:13px;color:var(--sec);margin-top:4px">${tr === 4 ? 'Максимальный уровень' : `До уровня ${tr+2} — ${Math.ceil(hi - v)}`}</div>
+      <div class="bar" style="margin-top:12px"><i style="width:${pct*100}%"></i></div></div></div>
+    <div class="section rv" style="--i:2">Сегодня</div>
+    ${rows.length ? `<div class="card group rv" style="--i:3">${rows.join('')}</div>` : `<div class="card rv" style="--i:3;padding:16px 18px;color:var(--sec)">На сегодня дел нет</div>`}
+    ${extra ? `<button class="btn sec rv" style="--i:4;margin-top:12px" data-a="extra" data-v="${k}">Взять ещё задание</button>
+      <div class="foot rv" style="--i:4">Одно в день, 60% опыта. Не сделаешь — минус, как за обычное.</div>` : ''}
+    ${tools ? `<div class="section rv" style="--i:5">Инструменты</div><div class="card group rv" style="--i:5">${tools}</div>` : ''}
+    <div class="section rv" style="--i:6">Привычки</div>
+    <div class="card group rv" style="--i:6">${hab.map(h => `<button class="row" data-a="hEdit" data-v="${h.id}"><div class="main"><div>${esc(h.n)}</div><div class="sub">${h.on ? daysTxt(h) + (h.t ? ' · ' + h.t : '') : 'Выключена'}</div></div><span class="chev">›</span></button>`).join('')}
+      <button class="row" data-a="hNew" data-v="${k}"><div class="main">Новая привычка</div><span class="chev">+</span></button></div>
+    ${hist ? `<div class="section rv" style="--i:7">История</div><div class="card group rv" style="--i:7">${hist}</div>` : ''}`;
 }
 
 function settingsView(){
@@ -726,10 +553,10 @@ function settingsView(){
       <div class="row"><div class="main">Заморозки</div><div class="val num">${S.fr} из 2</div></div>
       <div class="row"><div class="main">Уроков пройдено</div><div class="val num">${S.ld.length}</div></div>
       <div class="row"><div class="main">Начало</div><div class="val">${fmtDay(S.start)}</div></div></div>
-    <div class="card group rv" style="--i:6;margin-top:30px">${nav('rules', 'Правила', '')}</div>
+    <div class="card group rv" style="--i:6;margin-top:30px">${nav('guide', 'Как пользоваться', '')}${nav('rules', 'Правила', '')}${nav('journal', 'Журнал', '')}${acc && acc.admin ? nav('admin', 'Админка', '') : ''}</div>
     <div class="card group rv" style="--i:7;margin-top:12px"><button class="row" data-a="reset" style="justify-content:center"><span class="neg">Сбросить прогресс</span></button></div>`;
 }
-const TABV = {today:todayView, food:foodView, fin:finView, profile:profileView, settings:settingsView};
+const TABV = {today:todayView, char:charView, settings:settingsView};
 
 /* ================= sub pages ================= */
 function lessonView(sub){
@@ -852,8 +679,7 @@ function rulesView(){
       ${r('Заморозка', 'Каждые 7 дней серии. Сохраняет серию при пропуске')}</div>`;
 }
 
-function journalView(){
-  const label = e => { try { switch (e.t) {
+function jLabel(e){ try { switch (e.t) {
     case 'h': return [esc(e.n), SN[e.k], '+'+fmtG(e.v), 'pos'];
     case 'hm': return [esc(e.n), 'Пропущено', '−'+fmtG(e.v), 'neg'];
     case 'q': return [QUESTS[e.k][e.r][e.i], SN[e.k], '+'+fmtG(e.v), 'pos'];
@@ -869,7 +695,17 @@ function journalView(){
     case 'f': return ['Заморозка', 'Серия сохранена', '', ''];
     case 'g': return ['Новая заморозка', '7 дней серии', '+1', ''];
     default: return ['Начало', 'Персонаж создан', '', ''];
-  } } catch(x) { return ['—', '', '', '']; } };
+  } } catch(x) { return ['—', '', '', '']; } }
+// к какой характеристике относится запись журнала
+function logStat(e){
+  if (e.k) return e.k;
+  if (e.t === 'l' || e.t === 'lm') return 'int';
+  if (e.t === 'fl' || e.t === 'fb' || e.t === 'fm') return 'fin';
+  if (e.t === 'mm' || e.t === 'np') return 'end';
+  return null;
+}
+function journalView(){
+  const label = jLabel;
   const groups = [];
   S.log.slice().sort((a,b) => a.d<b.d?1:a.d>b.d?-1:0).forEach(e => { const g = groups[groups.length-1];
     if (g && g.d === e.d) g.items.push(e); else groups.push({d:e.d, items:[e]}); });
@@ -878,12 +714,13 @@ function journalView(){
     <div class="card group rv" style="--i:${Math.min(n*2+2,10)}">${g.items.map(e => { const [a,b,v,c] = label(e);
       return `<div class="row"><div class="main"><div>${a}</div><div class="sub">${b}</div></div><div class="val num ${c}">${v}</div></div>`; }).join('')}</div>`).join('');
 }
-const SUBS = {lesson:lessonView, meal:mealView, tx:txView, habits:habitsView, habit:habitView, br:brView, nu:nuView, fi:fiView, rules:rulesView, journal:journalView};
+const SUBS = {stat:statView, foodv:sub => backBtn() + foodView(), finv:sub => backBtn() + finView(), guide:guideView, admin:adminView, lesson:lessonView, meal:mealView, tx:txView, habits:habitsView, habit:habitView, br:brView, nu:nuView, fi:fiView, rules:rulesView, journal:journalView};
 
 /* ================= onboarding ================= */
-const NQ = QUIZ.length, OB = {res:NQ+1, br:NQ+2, hab:NQ+3, nu:NQ+4, fi:NQ+5};
+const NQ = QUIZ.length, OB = {res:NQ+1, br:NQ+2, hab:NQ+3, nu:NQ+4, fi:NQ+5, guide:NQ+6};
 function onboardView(){
   const ob = ui.ob, st = ob.step, top = backBtn();
+  if (st === OB.guide) return guideView();
   if (st === 0) return `<div class="ob"><div class="grow"><div class="hero-mark rv">LVL</div>
       <div class="hero-sub rv" style="--i:1">Семь характеристик.<br>Рутина и питание по часам.<br>Уроки, задания и учёт денег каждый день.</div></div>
       <button class="btn rv" style="--i:2" data-a="obStart">Создать персонажа</button></div>`;
@@ -906,7 +743,7 @@ function onboardView(){
     return `<div class="ob">${top}<div class="eyebrow rv">КБЖУ</div><div class="title rv">Питание</div>${nuForm()}
       <div class="rv" style="--i:6;margin-top:16px"><button class="btn" data-a="obNu">Продолжить</button><button class="link" data-a="obNuSkip">Без питания</button></div></div>`; }
   return `<div class="ob">${top}<div class="eyebrow rv">Учёт</div><div class="title rv">Финансы</div>${fiForm()}
-      <div class="grow"></div><button class="btn rv" style="--i:3" data-a="enter">Готово</button></div>`;
+      <div class="grow"></div><button class="btn rv" style="--i:3" data-a="obNext">Продолжить</button></div>`;
 }
 
 /* ================= actions ================= */
@@ -984,7 +821,7 @@ function act(a, v, el){
     case 'hOn': { const h = H(v); h.on = !h.on; el.classList.toggle('on', h.on); hap.tap(); if (!ui.ob) save(); break; }
     case 'hEdit': push({t:'habit', id:v}); break;
     case 'hNew': { const id = 'c'+Date.now().toString(36);
-      S.habits.push({id, n:'', k:'dis', t:null, days:[0,1,2,3,4,5,6], on:true, c:1}); push({t:'habit', id});
+      S.habits.push({id, n:'', k:(v && SN[v]) ? v : 'dis', t:null, days:[0,1,2,3,4,5,6], on:true, c:1}); push({t:'habit', id});
       setTimeout(() => { const i = document.querySelector('#view .name'); i && i.focus(); }, 650); break; }
     case 'hTimed': { const h = H(sub.id); h.t = h.t ? null : '08:00'; hap.tap(); save(); show({still:true}); break; }
     case 'hDay': { const h = H(sub.id), d = +v, on = h.days.includes(d); if (on && h.days.length === 1) return;
@@ -996,6 +833,21 @@ function act(a, v, el){
       S.br = on ? S.br.filter(x => x !== v) : [...S.br, v]; el.classList.toggle('on', !on); hap.tap();
       if (ui.ob) { const b = $('obBr'); b && b.classList.toggle('dis', !S.br.length); } else save(); break; }
     case 'qn': S.qn = Math.max(2, Math.min(6, S.qn + (+v))); $('qn').textContent = S.qn; hap.tap(); save(); break;
+    case 'stat': push({t:'stat', k:v}); break;
+    case 'aSel': { const [k, i] = v.split(':'); sub.sel = sub.sel && sub.sel[0] === k && sub.sel[1] === +i ? null : [k, +i]; hap.tap(); show({still:true}); break; }
+    case 'aF': sub.f = v; hap.tap(); show({still:true}); break;
+    case 'aReload': sub.data = null; sub.err = false; show({still:true}); break;
+    case 'extra': {
+      const k = v, tr = tierOf(S.stats[k]), used = S.day.q.filter(q => q.t === 'q' && q.k === k).map(q => q.i);
+      const free = QUESTS[k][tr].map((_, i) => i).filter(i => !used.includes(i));
+      if (!free.length || S.day.q.some(q => q.k === k && q.x)) return hap.bad();
+      S.day.q.push({t:'q', k, r:tr, i:free[Math.floor(Math.random()*free.length)], st:null, x:1});
+      save(); hap.ok(); show({still:true}); break; }
+    case 'gNext': if ((ui.g || 0) < GUIDE.length - 1) { ui.g = (ui.g || 0) + 1; hap.tap(); show({fx:'step'}); } else act('gDone'); break;
+    case 'gDone':
+      if (ui.ob) { ui.g = 0; act('enter'); }
+      else { ui.g = 0; ui.stack.pop(); hap.tap(); show({fx:'pop'}); }
+      break;
     case 'pay': {
       if (ui.paying) return; ui.paying = true; el.classList.add('dis');
       const done = () => { ui.paying = false; el.classList.remove('dis'); };
@@ -1023,14 +875,12 @@ function chg(c, v, el){
   if (c === 'fiLim') { const n = parseFloat(el.value); S.fi.lim = isFinite(n) && n > 0 ? Math.round(n) : 0; if (!ui.ob) saveSoon(); }
 }
 
-/* ================= server: доступ, оплата, синхронизация ================= */
-const ACC_KEY = 'lvl_acc';
-let acc = null;
-try { acc = JSON.parse(localStorage.getItem(ACC_KEY)); } catch(e){}
+/* ================= server: доступ, оплата, синхронизация =================
+   Этот код приходит с сервера только при активном доступе (см. оболочку index.html и /api/app). */
+let acc = window.__LVL_ACC || null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const fmtMs = ms => new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'long'}).format(new Date(ms));
-const locked = () => inTg && !!acc && !(acc.until > Date.now());
-const trialSoon = () => inTg && !!acc && !(acc.paidUntil > Date.now()) && acc.until > Date.now() && acc.until - Date.now() < 36*3600e3;
+const trialSoon = () => !!acc && !acc.admin && !(acc.paidUntil > Date.now()) && acc.until > Date.now() && acc.until - Date.now() < 36*3600e3;
 
 async function api(path, body, ms = 8000){
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
@@ -1042,10 +892,11 @@ async function api(path, body, ms = 8000){
   } finally { clearTimeout(t); }
 }
 async function refreshAcc(){
-  if (!inTg) return acc;
-  try { const r = await api('me'); if (r && r.ok) { acc = r; try { localStorage.setItem(ACC_KEY, JSON.stringify(r)); } catch(e){} } } catch(e){}
+  try { const r = await api('me'); if (r && r.ok) acc = r; } catch(e){}
   return acc;
 }
+// доступ кончился, пока приложение открыто — перезапуск, оболочка покажет оплату
+function checkAccess(){ if (acc && !(acc.until > Date.now()) && !acc.admin) location.reload(); }
 async function waitPaid(){
   for (let i = 0; i < 10; i++) {
     await refreshAcc();
@@ -1053,15 +904,14 @@ async function waitPaid(){
     await sleep(1500);
   }
   if (acc && acc.paidUntil > Date.now()) toast('Подписка активна', true);
-  if (!S) ui.ob = {step:0, ans:[]};
-  unlockedNow();
+  if (!cur()) show({still:true});
 }
+// после пейвола: дни, когда приложение было закрыто, не штрафуются
 function resumeAfterLock(){
   if (!S || !S.day || S.day.date === today()) return;
   S.day.h.forEach(h => { if (h.st === null) h.st = 'x'; });
   makeDay(false); save();
 }
-function unlockedNow(){ ui.stack = []; resumeAfterLock(); if (S) renderTabs(); show({fx:'step'}); }
 function askWrite(){
   try {
     const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -1090,51 +940,115 @@ let syncT;
 function syncSoon(){ if (!inTg || !S || !S.day || ui.ob) return; clearTimeout(syncT); syncT = setTimeout(syncNow, 3000); }
 function syncNow(){ clearTimeout(syncT); if (!inTg || !S || !S.day) return; api('sync', {snap: snapshot()}).catch(() => {}); }
 
-function paywallView(){
-  const paid = acc.paidUntil > 0;
-  const f = (a, b) => `<div class="row"><div class="main">${a}<div class="sub">${b}</div></div></div>`;
-  return `<div class="ob">
-    <div class="eyebrow rv">${paid ? 'Подписка закончилась' : 'Пробный период закончился'}</div>
-    <div class="title rv" style="--i:1">Продолжим прокачку</div>
-    ${S ? `<div class="card rv" style="--i:2">${radar()}<div class="rank-line"><div><b>${rankOf(avgOf())}</b><span>Ранг</span></div><div><b class="num">${pad3(avgOf())}</b><span>Среднее</span></div></div></div>
-      <div class="foot rv" style="--i:2">Персонаж и прогресс сохранены.</div>` : ''}
-    <div class="rv" style="--i:3;margin-top:20px">
-      <button class="btn" data-a="pay">Оформить за ${acc.price}⭐ в месяц</button>
-      <div class="foot c">Списывается раз в 30 дней. Отменить можно в любой момент.</div>
-      <button class="link" data-a="invite">Пригласить друга — +${acc.refDays} дня бесплатно</button></div>
-    <div class="card group rv" style="--i:4;margin-top:12px">
-      ${f('Рутина и напоминания', 'Бот напомнит о привычках, еде и заданиях')}
-      ${f('Уроки и задания', 'Каждый день, сложнее с ростом уровня')}
-      ${f('Питание и финансы', 'КБЖУ по приёмам пищи и учёт денег')}</div></div>`;
+
+/* ================= гайд: 4 шага при знакомстве ================= */
+const GUIDE = [
+  {t:'Твой персонаж', d:'Семь характеристик от 001 до 999. На вкладке «Персонаж» нажми на любую — там её задания и привычки.',
+   svg:`<polygon class="gl" points="110,18 158,41 170,93 137,135 83,135 50,93 62,41"/><polygon class="gl" points="110,48 134,60 140,86 124,107 96,107 80,86 86,60"/>
+        <polygon class="gf" points="110,30 150,52 150,90 122,118 92,112 70,86 82,52"/>`},
+  {t:'Каждый день', d:'На вкладке «Сегодня» — рутина по часам, урок с тестом и задания. Сделал — нажми на кружок и получи опыт.',
+   svg:`<rect class="gc" x="30" y="22" width="160" height="30" rx="8"/><rect class="gc" x="30" y="60" width="160" height="30" rx="8"/><rect class="gc" x="30" y="98" width="160" height="30" rx="8"/>
+        <rect class="gt" x="42" y="33" width="70" height="8" rx="4"/><rect class="gt" x="42" y="71" width="90" height="8" rx="4"/><rect class="gt" x="42" y="109" width="60" height="8" rx="4"/>
+        <circle class="gok" cx="172" cy="37" r="8"/><path class="gck" d="M168 37l3 3 5-6"/><circle class="go" cx="172" cy="75" r="8"/><circle class="go" cx="172" cy="113" r="8"/>`},
+  {t:'Пропуски бьют', d:'Не отметил привычку вовремя или пропустил день — характеристики падают. Серия дней даёт до +25% опыта, а заморозка спасает серию.',
+   svg:`<path class="gline" d="M30 50 L70 42 L105 46 L140 92 L190 100"/><circle class="gdot" cx="140" cy="92" r="5"/>
+        <text class="gneg" x="150" y="80">−2</text><rect class="gt" x="30" y="122" width="160" height="4" rx="2"/>`},
+  {t:'Бот напомнит', d:'Бот пришлёт напоминание перед привычкой и едой, а вечером — если день не закрыт. Первые дни бесплатно.',
+   svg:`<rect class="gc" x="34" y="26" width="132" height="44" rx="14"/><rect class="gt" x="48" y="40" width="80" height="7" rx="3.5"/><rect class="gt" x="48" y="53" width="56" height="7" rx="3.5"/>
+        <rect class="gc" x="64" y="82" width="122" height="38" rx="14"/><rect class="gt" x="78" y="96" width="70" height="7" rx="3.5"/><circle class="gok" cx="172" cy="100" r="6"/>`},
+];
+function guideView(){
+  const g = ui.g || 0, s = GUIDE[g], last = g === GUIDE.length - 1;
+  return `<div class="ob guide">${backBtn()}
+    <div class="gart rv"><svg viewBox="0 0 220 150">${s.svg}</svg></div>
+    <div class="eyebrow rv" style="--i:1;margin-top:28px">Шаг ${g+1} из ${GUIDE.length}</div>
+    <div class="title rv" style="--i:1;margin-bottom:12px">${s.t}</div>
+    <div class="hero-sub rv" style="--i:2;margin-top:0">${s.d}</div>
+    <div class="grow"></div>
+    <div class="dots rv" style="--i:3">${GUIDE.map((_, i) => `<i class="${i === g ? 'on' : ''}"></i>`).join('')}</div>
+    <button class="btn rv" style="--i:3" data-a="gNext">${last ? 'Начать' : 'Дальше'}</button>
+    ${last ? '' : '<button class="link rv" style="--i:3" data-a="gDone">Пропустить</button>'}</div>`;
 }
-function outsideView(){
-  return `<div class="ob"><div class="grow"><div class="hero-mark rv">LVL</div>
-    <div class="hero-sub rv" style="--i:1">Приложение работает внутри Telegram.</div></div>
-    <a class="btn rv" style="--i:2;text-decoration:none" id="tgLink" href="https://t.me/${ui.bot || ''}">Открыть в Telegram</a></div>`;
+
+/* ================= админка: видна только админу, данные отдаёт сервер после проверки ================= */
+const EV = {signup:'Новый пользователь', pay:'Оплата', renew:'Продление', refund:'Возврат', expired:'Доступ закончился', block:'Заблокировал бота', support:'Обращение в поддержку'};
+function adminLoad(sub){
+  sub.loading = true;
+  api('admin', {}, 15000).then(r => { sub.data = r; }).catch(() => { sub.err = true; })
+    .finally(() => { sub.loading = false; if (cur() === sub) show({still:true}); });
 }
+function miniChart(sub, key, title, days){
+  const vals = days.map(d => d[key] || 0), max = Math.max(1, ...vals), total = vals.reduce((a, b) => a + b, 0);
+  const W = 300, H = 64, gap = 3, bw = (W - gap * (days.length - 1)) / days.length;
+  const sel = sub.sel && sub.sel[0] === key ? sub.sel[1] : -1;
+  const bars = vals.map((v, i) => { const h = v ? Math.max(3, v / max * H) : 0, x = i * (bw + gap);
+    return `${h ? `<path class="mb ${sel === i ? 'sel' : ''}" d="M${x},${H} V${H-h+3} Q${x},${H-h} ${x+3},${H-h} H${x+bw-3} Q${x+bw},${H-h} ${x+bw},${H-h+3} V${H} Z"/>` : `<rect class="mz" x="${x}" y="${H-1}" width="${bw}" height="1"/>`}
+      <rect class="hit" data-a="aSel" data-v="${key}:${i}" x="${x-gap/2}" y="0" width="${bw+gap}" height="${H}"/>`; }).join('');
+  const head = sel >= 0 ? `${fmtDay(days[sel].d)} — <b class="num">${vals[sel]}</b>` : `14 дней — <b class="num">${total}</b>`;
+  return `<div class="mc"><div class="mh"><span>${title}</span><span>${head}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg>
+    <div class="mx"><span>${fmtDay(days[0].d)}</span><span>${fmtDay(days[days.length-1].d)}</span></div></div>`;
+}
+function adminView(sub){
+  const head = `${backBtn()}<div class="rv"><div class="eyebrow">Только для тебя</div><div class="title">Админка</div></div>`;
+  if (!sub.data && !sub.loading && !sub.err) adminLoad(sub);
+  if (sub.err) return head + `<div class="empty">Не удалось загрузить</div><button class="btn sec" data-a="aReload">Повторить</button>`;
+  if (!sub.data) return head + '<div class="empty">Загрузка…</div>';
+  const D = sub.data, now = Date.now(), DAYm = 864e5;
+  const st = u => (u.pu || 0) > now ? 'paid' : (u.te || 0) > now ? 'trial' : 'exp';
+  const users = D.users.slice().sort((a, b) => b.cr - a.cr);
+  const paid = users.filter(u => st(u) === 'paid').length, trial = users.filter(u => st(u) === 'trial').length;
+  const ended = users.filter(u => (u.te || 0) <= now || u.pays).length, payers = users.filter(u => u.pays).length;
+  const days = D.days.slice(-14), last30 = D.days.slice(-30);
+  const stars = last30.reduce((a, d) => a + (d.stars || 0), 0);
+  const kpi = (v, l, s) => `<div class="kpi"><b class="num">${v}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`;
+  const f = sub.f || 'all';
+  const soon = u => st(u) === 'trial' && u.te - now < DAYm;
+  const list = users.filter(u => f === 'all' || (f === 'soon' ? soon(u) : st(u) === f)).slice(0, 100);
+  const ago = t => !t ? 'не заходил' : now - t < DAYm ? 'был сегодня' : `был ${fmtMs(t)}`;
+  const status = u => st(u) === 'paid' ? `<span class="pos">Платит</span> до ${fmtMs(u.pu)}` : st(u) === 'trial' ? `Пробный до ${fmtMs(u.te)}` : `<span class="neg">${u.pays ? 'Подписка кончилась' : 'Пробный кончился'}</span> ${fmtMs(Math.max(u.te || 0, u.pu || 0))}`;
+  const F = [['all','Все',users.length],['trial','Пробный',trial],['soon','Кончается',users.filter(soon).length],['paid','Платят',paid],['exp','Истёк',users.length - paid - trial]];
+  return head + `
+    <div class="kpis rv" style="--i:1">
+      ${kpi(users.length, 'Пользователей', `+${users.filter(u => now - u.cr < 7*DAYm).length} за 7 дней`)}
+      ${kpi(days.length ? (days[days.length-1].dau || 0) : 0, 'Активны сегодня')}
+      ${kpi(trial, 'На пробном')}
+      ${kpi(paid, 'Платят')}
+      ${kpi(ended ? Math.round(payers / ended * 100) + '%' : '—', 'Конверсия', `${payers} из ${ended} после пробного`)}
+      ${kpi(fmtN(stars) + '⭐', 'За 30 дней', `≈ $${fmtN(stars * 0.013)} на вывод`)}</div>
+    <div class="section rv" style="--i:2">По дням</div>
+    <div class="card rv" style="--i:2;padding:4px 0">${miniChart(sub, 'signup', 'Новые', days)}${miniChart(sub, 'dau', 'Активные', days)}${miniChart(sub, 'pay', 'Оплаты', days)}</div>
+    <div class="section rv" style="--i:3">Пользователи</div>
+    <div class="chips rv" style="--i:3;flex-wrap:nowrap;overflow-x:auto;margin-bottom:8px">${F.map(([k, n, c]) => `<button class="chip ${f === k ? 'on' : ''}" style="flex:none;padding:8px 12px" data-a="aF" data-v="${k}">${n} <span class="num" style="opacity:.6">${c}</span></button>`).join('')}</div>
+    <div class="card group rv" style="--i:4">${list.map(u => `<div class="row"><div class="main"><div>${esc(u.fn || 'Без имени')}${u.un ? ` <span style="color:var(--sec)">@${esc(u.un)}</span>` : ''}</div>
+      <div class="sub">${status(u)} · ${ago(u.seen)}${u.refs ? ` · пригласил ${u.refs}` : ''}${u.ref ? ' · по приглашению' : ''}${u.blk ? ' · <span class="neg">бот заблокирован</span>' : ''}</div></div>
+      <div class="val num">${u.avg ? pad3(u.avg) : ''}</div></div>`).join('') || '<div class="row"><div class="main" style="color:var(--sec)">Пусто</div></div>'}</div>
+    <div class="section rv" style="--i:5">События</div>
+    <div class="card group rv" style="--i:5">${D.events.map(e => `<div class="row"><div class="main"><div>${EV[e.t] || e.t}${e.amount ? ` · ${e.amount}⭐` : ''}${e.ref ? ' · по приглашению' : ''}</div>
+      <div class="sub">${esc(e.fn || '')}${e.un ? ' @' + esc(e.un) : ''} · ${new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}).format(new Date(e.at))}</div></div></div>`).join('') || '<div class="row"><div class="main" style="color:var(--sec)">Пока ничего</div></div>'}</div>
+    <div class="foot c">Обновлено ${new Intl.DateTimeFormat('ru-RU', {hour:'2-digit', minute:'2-digit'}).format(new Date(D.at))} · <span data-a="aReload" style="text-decoration:underline">обновить</span></div>`;
+}
+
 
 /* ================= boot ================= */
 try { tg.BackButton.onClick(back); } catch(e){}
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { syncNow(); return; }
-  tick();
-  const was = locked();
-  refreshAcc().then(() => { if (locked() === was) return; if (was) unlockedNow(); else { ui.stack = []; show({fx:'step'}); } });
+  tick(); refreshAcc().then(checkAccess);
 });
 setInterval(tick, 20000);
+setInterval(checkAccess, 60000);
 
-const accP = refreshAcc();
-Promise.all([load(), sleep(1350), Promise.race([accP, sleep(3000)])]).then(([st]) => {
+load().then(async st => {
+  await sleep(Math.max(0, 1350 - performance.now()));
   S = st;
   if (!S) ui.ob = {step:0, ans:[]};
-  else if (!locked()) { renderTabs(); if (sweep() || ui.notice) setTimeout(hap.bad, 800); save(); syncNow(); }
-  const sp = $('splash'); sp.classList.add('out'); setTimeout(() => sp.remove(), 750);
-  const wasLocked = locked();
-  setTimeout(() => show({fx:'step'}), 150);
-  accP.then(() => { if (locked() === wasLocked) return; if (wasLocked) unlockedNow(); else { ui.stack = []; show({fx:'step'}); } });
-  if (!inTg) fetch('/api/info').then(r => r.json()).then(j => { ui.bot = j.bot; const a = $('tgLink'); if (a && j.bot) a.href = 'https://t.me/' + j.bot; }).catch(() => {});
+  else {
+    if (window.__LVL_UNLOCKED) resumeAfterLock();
+    renderTabs(); if (sweep() || ui.notice) setTimeout(hap.bad, 800); save(); syncNow();
+  }
+  const sp = $('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 750); }
+  if (S && acc && acc.admin && new URLSearchParams(location.search).get('admin')) ui.stack = [{t:'admin', o:[innerWidth/2, innerHeight/2]}];
+  setTimeout(() => show({fx:'step'}), sp ? 150 : 0);
   if (S) setTimeout(askWrite, 2500);
 });
-</script>
-</body>
-</html>

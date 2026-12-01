@@ -2,6 +2,8 @@
 // Зависимостей нет: Redis (Upstash REST) и Telegram Bot API — через fetch.
 'use strict';
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { radarPng } = require('./card');
 
 const TOKEN = process.env.BOT_TOKEN || '';
@@ -15,6 +17,10 @@ const TRIAL_DAYS = 3;
 const REF_DAYS = 3;           // бонус за приглашение — обоим
 const DAY = 864e5;
 const PERIOD = 2592000;       // 30 дней, единственный период подписки в Telegram
+
+const STAT_TZ = 'Asia/Bishkek';   // по этому поясу считаются сутки в статистике
+let appCode = null;               // код приложения: отдаётся только тем, у кого есть доступ
+const getAppCode = () => appCode || (appCode = fs.readFileSync(path.join(__dirname, 'app.bundle.js'), 'utf8'));
 
 const WH_SECRET = crypto.createHash('sha256').update('lvl-webhook:' + TOKEN).digest('hex').slice(0, 48);
 
@@ -40,6 +46,18 @@ const setJ = (k, v) => redis(['SET', k, JSON.stringify(v)]);
 // s:<id> — что уже отправлено (пишет только таймер)
 const getUser = id => getJ('u:' + id);
 async function saveUser(u) { await pipeline([['SET', 'u:' + u.id, JSON.stringify(u)], ['SADD', 'users', String(u.id)]]); }
+
+/* ---------- учёт: события и счётчики по дням ---------- */
+const dayKey = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: STAT_TZ }).format(new Date(now));
+function evCmds(type, u, extra, now = Date.now()) {
+  const ev = { t: type, at: now, id: u.id, fn: u.fn || '', un: u.un || '', ...(extra || {}) };
+  const c = [['LPUSH', 'ev', JSON.stringify(ev)], ['LTRIM', 'ev', '0', '299'], ['HINCRBY', 'd:' + dayKey(now), type, '1']];
+  if (extra && extra.amount) c.push(['HINCRBY', 'd:' + dayKey(now), 'stars', String(extra.amount)]);
+  return c;
+}
+const logEv = (type, u, extra) => pipeline(evCmds(type, u, extra)).catch(() => {});
+const seenCmds = (id, now = Date.now()) => [['HSET', 'seen', String(id), String(now)], ['SADD', 'dau:' + dayKey(now), String(id)], ['EXPIRE', 'dau:' + dayKey(now), String(45 * 86400)]];
+const isAdmin = async id => String(await redis(['GET', 'admin'])) === String(id);
 
 /* ---------- Telegram ---------- */
 async function tg(method, params) {
@@ -85,9 +103,9 @@ function localNow(tz, now) {
 }
 const openKb = (text = 'Открыть LVL') => ({ inline_keyboard: [[{ text, web_app: { url: APP } }]] });
 
-function access(u, now = Date.now()) {
-  const until = Math.max(u.te || 0, u.pu || 0);
-  return { active: now < until, trialEnd: u.te || 0, paidUntil: u.pu || 0, sub: !!u.sub, until, refs: u.refs || 0, price: PRICE, trialDays: TRIAL_DAYS, refDays: REF_DAYS };
+function access(u, now = Date.now(), admin = false) {
+  const until = admin ? now + 3650 * DAY : Math.max(u.te || 0, u.pu || 0);
+  return { admin, active: now < until, trialEnd: u.te || 0, paidUntil: u.pu || 0, sub: !!u.sub, until, refs: u.refs || 0, price: PRICE, trialDays: TRIAL_DAYS, refDays: REF_DAYS };
 }
 
 /* ---------- initData из мини-аппа ---------- */
@@ -128,6 +146,7 @@ async function ensureUser(tu, start) {
     u.fn = tu.first_name || u.fn; u.un = tu.username || '';
   } else return { u, isNew, refBonus };
   await saveUser(u);
+  if (isNew) await logEv('signup', u, u.ref ? { ref: u.ref } : null);
   return { u, isNew, refBonus };
 }
 
@@ -216,7 +235,7 @@ async function onUpdate(up) {
     const exp = sp.subscription_expiration_date ? sp.subscription_expiration_date * 1000 : Math.max(u.pu || 0, Date.now()) + 30 * DAY;
     u.pu = Math.max(u.pu || 0, exp); u.sub = !!sp.subscription_expiration_date; u.pays = (u.pays || 0) + 1; u.last = sp.telegram_payment_charge_id;
     await saveUser(u);
-    await pipeline([['DEL', 's:' + uid + ':exp'], ['INCR', 'stat:pays']]);
+    await pipeline([['DEL', 's:' + uid + ':exp'], ['INCR', 'stat:pays'], ...evCmds(sp.is_recurring && !sp.is_first_recurring ? 'renew' : 'pay', u, { amount: sp.total_amount })]);
     const tz = (await getJ('p:' + uid) || {}).tz;
     await send(uid, `<b>Оплата прошла</b>\nДоступ открыт до ${fmtDate(u.pu, tz)}. Подписка продлится сама через 30 дней.`, openKb('Продолжить'));
     const admin = await redis(['GET', 'admin']);
@@ -225,7 +244,7 @@ async function onUpdate(up) {
   }
   if (m.refunded_payment) {
     const u = await getUser(uid);
-    if (u) { u.pu = Date.now(); u.sub = false; await saveUser(u); }
+    if (u) { u.pu = Date.now(); u.sub = false; await saveUser(u); await logEv('refund', u); }
     return;
   }
 
@@ -256,7 +275,9 @@ async function onUpdate(up) {
   }
   if (cmd === 'admin') {
     const ok = await redis(['SET', 'admin', String(uid), 'NX']);
-    return send(uid, ok ? 'Готово: обращения в поддержку теперь приходят тебе. Чтобы ответить, сделай реплай на сообщение.' : (Number(admin) === uid ? 'Ты уже админ.' : 'Админ уже назначен.'));
+    const mine = ok || Number(admin) === uid;
+    return send(uid, ok ? 'Готово, ты админ. Обращения в поддержку приходят тебе — отвечай реплаем. Статистика — по кнопке ниже или в приложении: Настройки → Админка.' : (mine ? 'Ты уже админ.' : 'Админ уже назначен.'),
+      mine ? { inline_keyboard: [[{ text: 'Открыть админку', web_app: { url: APP + '/?admin=1' } }]] } : undefined);
   }
   if (cmd === 'stats' && admin && Number(admin) === uid) {
     const ids = await redis(['SMEMBERS', 'users']);
@@ -273,6 +294,7 @@ async function onUpdate(up) {
     const cmds = [['SET', 'sup:' + head.message_id, String(uid), 'EX', 2592000]];
     if (!text) { const cp = await tg('copyMessage', { chat_id: Number(admin), from_chat_id: uid, message_id: m.message_id }); cmds.push(['SET', 'sup:' + cp.message_id, String(uid), 'EX', 2592000]); }
     await pipeline(cmds);
+    logEv('support', { id: uid, fn: m.from.first_name, un: m.from.username });
     return send(uid, 'Передал. Ответ придёт сюда.');
   }
   return send(uid, 'Всё управление — в приложении. Команды: /me — персонаж, /invite — пригласить друга, /support — написать разработчику.', openKb());
@@ -299,9 +321,9 @@ async function runCron(now = Date.now()) {
       for (const job of jobs) {
         if (s.k.includes(job.key)) continue;
         try { await send(u.id, job.text, job.kb || openKb()); sent++; }
-        catch (e) { if (e.code === 403) { u.blk = true; writes.push(['SET', 'u:' + u.id, JSON.stringify(u)]); break; } continue; }
+        catch (e) { if (e.code === 403) { u.blk = true; writes.push(['SET', 'u:' + u.id, JSON.stringify(u)], ...evCmds('block', u, null, now)); break; } continue; }
         s.k.push(job.key);
-        if (job.key === 'exp') writes.push(['SET', 's:' + u.id + ':exp', '1']);
+        if (job.key === 'exp') writes.push(['SET', 's:' + u.id + ':exp', '1'], ...evCmds('expired', u, null, now));
         if (job.key === 'warn') writes.push(['SET', 's:' + u.id + ':w', String(u.te), 'EX', 7 * 86400]);
       }
       if (s.k.length !== before) writes.push(['SET', 's:' + u.id, JSON.stringify(s), 'EX', 3 * 86400]);
@@ -351,6 +373,27 @@ function plan(u, p, L, now, expSent, warnSent) {
   if (!day) at('pm', 1260, `<b>Сегодня ты ещё не заходил</b>\nДень без отметок — минус ко всем характеристикам${p.streak ? ` и конец серии в ${p.streak} дн.` : ''}. Время ещё есть.`);
   else if (day.left > 0) at('pm', 1260, `<b>Осталось ${day.left} из ${day.total}</b>\n${p.streak ? `Серия ${p.streak} дн. под угрозой. ` : ''}Добей день до полуночи.`);
   return jobs;
+}
+
+/* ---------- данные для админки ---------- */
+const pairs = a => { const o = {}; if (Array.isArray(a)) for (let i = 0; i + 1 < a.length; i += 2) o[a[i]] = a[i + 1]; else if (a) Object.assign(o, a); return o; };
+async function adminData(now = Date.now()) {
+  const ids = await redis(['SMEMBERS', 'users']);
+  const dates = []; for (let i = 29; i >= 0; i--) dates.push(dayKey(now - i * DAY));
+  const res = await pipeline([
+    ids.length ? ['MGET', ...ids.map(i => 'u:' + i)] : ['PING'], ids.length ? ['MGET', ...ids.map(i => 'p:' + i)] : ['PING'],
+    ['HGETALL', 'seen'], ['LRANGE', 'ev', '0', '59'],
+    ...dates.map(d => ['HGETALL', 'd:' + d]), ...dates.map(d => ['SCARD', 'dau:' + d])]);
+  const seen = pairs(res[2]);
+  const users = ids.map((id, i) => {
+    const u = parse(res[0][i]); if (!u) return null;
+    const p = parse(res[1][i]);
+    const avg = p && p.stats ? Math.floor(STAT.reduce((a, [k]) => a + (p.stats[k] || 0), 0) / STAT.length) : 0;
+    return { id: u.id, fn: u.fn, un: u.un, cr: u.cr, te: u.te, pu: u.pu || 0, sub: !!u.sub, pays: u.pays || 0, ref: u.ref || null, refs: u.refs || 0, blk: !!u.blk, seen: Number(seen[id]) || 0, avg };
+  }).filter(Boolean);
+  const days = dates.map((d, i) => { const h = pairs(res[4 + i]);
+    return { d, signup: Number(h.signup) || 0, pay: (Number(h.pay) || 0) + (Number(h.renew) || 0), stars: Number(h.stars) || 0, dau: Number(res[4 + dates.length + i]) || 0 }; });
+  return { at: now, users, days, events: (res[3] || []).map(parse).filter(Boolean) };
 }
 
 /* ---------- установка бота ---------- */
@@ -417,13 +460,23 @@ module.exports = async (req, res) => {
     const auth = checkInit(body.initData);
     if (!auth) return json(res, 401, { error: 'bad initData' });
 
-    if (route === 'me') {
+    if (route === 'me' || route === 'app') {
       const { u } = await ensureUser(auth.user, auth.start);
-      return json(res, 200, { ok: true, id: u.id, bot: await botUsername(), ...access(u) });
+      const a = { ok: true, id: u.id, bot: await botUsername(), ...access(u, Date.now(), await isAdmin(u.id)) };
+      if (route === 'me') return json(res, 200, a);
+      await pipeline(seenCmds(u.id));
+      if (a.active) return json(res, 200, { acc: a, code: getAppCode() });
+      const p = await getJ('p:' + u.id);                 // доступа нет: кода не будет, только данные для экрана оплаты
+      return json(res, 200, { acc: a, stats: p && p.stats ? STAT.map(([k]) => p.stats[k] || 0) : null });
+    }
+    if (route === 'admin') {
+      if (!(await isAdmin(auth.user.id))) return json(res, 403, { error: 'forbidden' });
+      return json(res, 200, await adminData());
     }
     if (route === 'sync') {
       if (!body.snap || JSON.stringify(body.snap).length > 12000) return json(res, 400, { error: 'bad snap' });
-      if (!(await redis(['EXISTS', 'u:' + auth.user.id]))) await ensureUser(auth.user, auth.start);
+      const su = (await ensureUser(auth.user, auth.start)).u;
+      if (!access(su, Date.now(), await isAdmin(su.id)).active) return json(res, 402, { error: 'no access' });
       await setJ('p:' + auth.user.id, cleanSnap(body.snap));
       return json(res, 200, { ok: true });
     }
@@ -434,4 +487,4 @@ module.exports = async (req, res) => {
     return json(res, 500, { error: 'server error' });
   }
 };
-module.exports._test = { checkInit, plan, localNow, cleanSnap, access, WH_SECRET };
+module.exports._test = { checkInit, plan, localNow, cleanSnap, access, adminData, WH_SECRET };
