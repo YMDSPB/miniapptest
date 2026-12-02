@@ -19,7 +19,7 @@ setInterval(applyTheme, 60000);
 const STATS = [{k:'str',n:'Сила'},{k:'end',n:'Выносливость'},{k:'int',n:'Интеллект'},{k:'dis',n:'Дисциплина'},{k:'cha',n:'Харизма'},{k:'spi',n:'Дух'},{k:'fin',n:'Финансы'}];
 const SN = Object.fromEntries(STATS.map(s => [s.k, s.n]));
 const DAYS = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-const BR = {psy:'Психология', phi:'Философия', eco:'Экономика', mat:'Математика', phy:'Физика', bio:'Биология и здоровье', cs:'Компьютерные науки', his:'История'};
+const BR = {psy:'Психология', phi:'Философия', eco:'Экономика', mat:'Математика', phy:'Физика', bio:'Биология и здоровье', cs:'Компьютерные науки', his:'История', neu:'Нейронаука', biz:'Бизнес', rhe:'Риторика и переговоры', ast:'Астрономия', che:'Химия', geo:'География'};
 
 const QUIZ = [
   ['str','Сколько раз отожмёшься подряд?',['Меньше 5','5–15','16–30','Больше 30']],
@@ -132,8 +132,12 @@ let S = null;
 const ui = { tab:'today', ob:null, stack:[], notice:null, flash:null, lock:false, px:195, py:400, nd:null };
 const TABS = ['today','char','settings'];
 // опыт: намеренно мало. Множитель (1 − стат/1050)² режет рост на высоких значениях
-const XP = {habit:2, meal:1, plan:3, quest:5, lesson:7, fin:2};
-const PEN = {habit:2, habitStep:1, habitMax:6, quest:1, lesson:1, meal:.5, fin:1, absent:1};
+const XP = {habit:2, meal:1, plan:3, quest:3, lesson:6, fin:2, combo:1.5};
+const RAR = [1, 1.5, 2.5], RN = ['', 'Редкое', 'Эпическое'];              // редкость задания: множитель опыта
+const pn = () => Math.max(2, Math.min(3, S.pn || 2));                     // заданий на характеристику в день
+const qStat = q => q.t === 'l' ? 'int' : q.k;
+const qTxt = (k, r, i, j) => { const a = ((QUESTS[k] || [])[r] || [])[i]; return a ? a[j] : 'Задание'; };
+const PEN = {habit:2, habitStep:1, habitMax:6, quest:.5, lesson:1, meal:.5, fin:1, absent:1};
 
 const cur = () => ui.stack[ui.stack.length-1] || null;
 const log = e => { S.log.unshift(e); if (S.log.length > 70) S.log.length = 70; };
@@ -145,7 +149,7 @@ function newCharacter(ans){
   QUIZ.forEach((q,i) => sums[q[0]] += ans[i]);
   const r = rng(uid+':'+Date.now()), stats = {};
   STATS.forEach(s => stats[s.k] = clamp(40 + sums[s.k]/9*460 + (r()*16-8)));
-  return {stats, start:today(), streak:0, best:0, fr:1, qn:3, ld:[], br:[], hm:{}, nu:null, fi:{cur:'$', lim:0}, fm:{},
+  return {stats, start:today(), streak:0, best:0, fr:1, qn:3, pn:2, ld:[], br:[], hm:{}, nu:null, fi:{cur:'$', lim:0}, fm:{},
     habits:JSON.parse(JSON.stringify(PRESETS)), day:null, log:[{d:today(), t:'s'}], tx:[]};
 }
 
@@ -190,20 +194,44 @@ function pickLesson(r, prev){
   c = pool.filter(i => i !== prev); return {i:pick(c.length ? c : pool), rv:1};      // всё пройдено — повторение
 }
 
+// n заданий по характеристике: без повторов внутри дня и по возможности не вчерашние.
+// Редкое даёт ×1,5 опыта, эпическое — ×2,5 и берётся с уровня выше
+function pickQuests(k, n, r, prev, used){
+  const out = [], tr0 = tierOf(S.stats[k]);
+  for (let j = 0; j < n; j++) {
+    const x = r(), e = out.some(q => q.e) ? 0 : x < .08 ? 2 : x < .3 ? 1 : 0, tr = e === 2 ? Math.min(4, tr0+1) : tr0;
+    const taken = [...out, ...used].filter(q => q.t === 'q' && q.k === k && q.r === tr).map(q => q.i);
+    let free = QUESTS[k][tr].map((_, i) => i).filter(i => !taken.includes(i));
+    const fresh = free.filter(i => !prev.some(p => p.t === 'q' && p.k === k && p.r === tr && p.i === i));
+    if (fresh.length) free = fresh;
+    if (!free.length) continue;
+    const q = {t:'q', k, r:tr, i:free[Math.floor(r()*free.length)], st:null}; if (e) q.e = e; out.push(q);
+  }
+  return out;
+}
+// добрать задания до нормы: старый формат дня или выросшая настройка
+function topUp(){
+  const d = S.day, r = rng(d.date+':'+uid+':'+d.q.length), n = pn();
+  STATS.forEach(s => { const have = d.q.filter(q => qStat(q) === s.k && !q.x).length;
+    if (have < n) d.q.push(...pickQuests(s.k, n - have, r, [], d.q)); });
+  d.v = 2; if (!d.cb) d.cb = [];
+}
+// все задания характеристики за день закрыты — бонус
+function combo(k){
+  const d = S.day, qs = d.q.filter(q => qStat(q) === k); if (!d.cb) d.cb = [];
+  if (qs.length < 2 || d.cb.includes(k) || !qs.every(q => q.st === 'd')) return;
+  const b = gain(k, XP.combo); add(k, b); d.cb.push(k); log({d:today(), t:'cb', k, v:b});
+  setTimeout(() => { hap.ok(); toast(SN[k]+' · все задания +'+fmtG(b), true); }, 700);
+}
 function makeDay(first){
   const t = today(), r = rng(t+':'+uid), wd = wdOf(t), now = nowMin(), prev = S.day ? S.day.q : [];
   const h = S.habits.filter(x => x.on && x.n.trim() && x.days.includes(wd))
     .map(x => ({id:x.id, n:x.n, k:x.k, t:x.t||null, st:(first && x.t && winOf(x.t)[1] < now) ? 'x' : null}))
     .sort((a,b) => (a.t?toMin(a.t):720) - (b.t?toMin(b.t):720));
-  const pl = prev.find(p => p.t === 'l');
-  const q = [{t:'l', ...pickLesson(r, pl ? pl.i : -1), st:null, att:0}];
-  const others = STATS.map(s=>s.k).filter(k => k!=='int').sort((a,b) => S.stats[a]-S.stats[b]);
-  [others[0], ...shuffle(others.slice(1), r)].slice(0, S.qn-1).forEach(k => {
-    const tr = tierOf(S.stats[k]), len = QUESTS[k][tr].length; let i = Math.floor(r()*len);
-    if (prev.some(p => p.t==='q' && p.k===k && p.r===tr && p.i===i)) i = (i+1)%len;
-    q.push({t:'q', k, r:tr, i, st:null});
-  });
-  S.day = {date:t, h, q, m:[], nt:null, nn:0, pd:0, fl:0};
+  const pl = prev.find(p => p.t === 'l'), n = pn();
+  const q = [{t:'l', ...pickLesson(r, pl ? pl.i : -1), st:null, att:0}, ...pickQuests('int', n-1, r, prev, [])];
+  STATS.forEach(s => { if (s.k !== 'int') q.push(...pickQuests(s.k, n, r, prev, [])); });
+  S.day = {date:t, h, q, m:[], nt:null, nn:0, pd:0, fl:0, v:2, cb:[]};
   if (S.nu) buildMeals(first);
 }
 
@@ -244,6 +272,7 @@ function rollover(){
 function sweep(){                                   // всё, что зависит от часов
   let ch = false, bad = false;
   if (S.day.date !== today()) { rollover(); ch = true; bad = !!ui.notice; }
+  if (S.day.v !== 2) { topUp(); ch = true; }
   const now = nowMin();
   S.day.h.forEach(h => { if (h.st === null && h.t && now > winOf(h.t)[1]) { missHabit(h, today()); ch = bad = true; } });
   S.day.m.forEach(m => { if (m.st === null && !m.e && now > mwinOf(m.t)[1]) { m.st = 'm'; add('end', -PEN.meal);
@@ -265,13 +294,13 @@ function doneHabit(i){
 }
 function doneQuest(i){
   const q = S.day.q[i]; if (!q || q.st !== null || q.t !== 'q') return;
-  const g = gain(q.k, XP.quest * (q.x ? .6 : 1)); add(q.k, g); q.st = 'd'; q.v = g;
-  log({d:today(), t:'q', k:q.k, r:q.r, i:q.i, v:g}); save(); hap.ok(); toast('+'+fmtG(g)); ui.flash = 'q'+i; show({still:true});
+  const g = gain(q.k, XP.quest * RAR[q.e||0] * (q.x ? .6 : 1)); add(q.k, g); q.st = 'd'; q.v = g;
+  log({d:today(), t:'q', k:q.k, r:q.r, i:q.i, v:g}); combo(q.k); save(); hap.ok(); toast('+'+fmtG(g)); ui.flash = 'q'+i; show({still:true});
 }
 function finishLesson(){
   const sub = cur(), q = S.day.q[sub.qi];
   if (sub.ok >= 2) { const g = gain('int', XP.lesson * (sub.ok === 3 ? 1 : .5) * (q.rv ? .5 : 1)); add('int', g); q.st = 'd'; q.v = g;
-    if (!S.ld.includes(q.i)) S.ld.push(q.i); log({d:today(), t:'l', i:q.i, v:g}); hap.ok(); sub.res = 'pass'; }
+    if (!S.ld.includes(q.i)) S.ld.push(q.i); log({d:today(), t:'l', i:q.i, v:g}); combo('int'); hap.ok(); sub.res = 'pass'; }
   else if (q.att >= 2) { add('int', -PEN.lesson); q.st = 'm'; q.v = PEN.lesson; log({d:today(), t:'lm', i:q.i, v:PEN.lesson}); hap.bad(); sub.res = 'fail'; }
   else { sub.res = 'retry'; hap.bad(); }
   sub.ph = 'res'; save(); show({fx:'step'});
@@ -407,8 +436,8 @@ function questRow(q, n){
       : `<span class="val num">+${fmtG(gain('int', XP.lesson*(q.rv?.5:1)))}</span><span class="chev">›</span>`;
     return `<button class="row ${q.st==='d'?'done':q.st==='m'?'off':''}" data-a="lesson" data-v="${n}"><div class="main"><div>${L.t}</div><div class="sub">${BR[L.b]} · ${q.st==='m'?'тест не сдан':q.rv?'повторение':'урок и тест'}</div></div>${right}</button>`; }
   const right = q.st === 'd' ? `<span class="val num pos">+${fmtG(q.v)}</span>${ck('q'+n, true)}` : q.st === 'm' ? `<span class="val num neg">−${fmtG(q.v)}</span>`
-    : `<span class="val num">+${fmtG(gain(q.k, XP.quest * (q.x ? .6 : 1)))}</span>${ck('q'+n, false, 'qDone', n)}`;
-  return `<div class="row ${q.st==='d'?'done':q.st==='m'?'off':''}"><div class="main"><div>${QUESTS[q.k][q.r][q.i]}</div><div class="sub">${SN[q.k]}${q.x ? ' · дополнительное' : ''}</div></div>${right}</div>`;
+    : `<span class="val num">+${fmtG(gain(q.k, XP.quest * RAR[q.e||0] * (q.x ? .6 : 1)))}</span>${ck('q'+n, false, 'qDone', n)}`;
+  return `<div class="row ${q.st==='d'?'done':q.st==='m'?'off':''}"><div class="main"><div class="qt r${q.e||0}">${qTxt(q.k,q.r,q.i,0)}${q.e ? ' · '+RN[q.e] : ''}${q.x ? ' · дополнительное' : ''}</div><div>${qTxt(q.k,q.r,q.i,1)}</div></div>${right}</div>`;
 }
 function finRow(){
   const d = S.day, spent = spentOn(d.date);
@@ -440,8 +469,10 @@ function todayView(){
       <div class="daybar"><i style="width:${done/total*100}%"></i></div></div>
     ${d.h.length ? `<div class="section rv" style="--i:${i++}">Рутина</div><div class="card group rv" style="--i:${i++}">${d.h.map(habitRow).join('')}</div>` : ''}
     ${d.m.length ? `<div class="section rv" style="--i:${i++}">Питание</div><div class="card group rv" style="--i:${i++}">${mealRows()}</div>` : ''}
-    <div class="section rv" style="--i:${i++}">Задания</div><div class="card group rv" style="--i:${i++}">${d.q.map(questRow).join('')}</div>
-    <div class="section rv" style="--i:${i++}">Финансы</div><div class="card group rv" style="--i:${i++}">${finRow()}</div>`;
+    ${STATS.map(s => { const rows = d.q.map((q, n) => [q, n]).filter(([q]) => qStat(q) === s.k); if (!rows.length) return '';
+      const dn = rows.filter(([q]) => q.st === 'd').length, j = Math.min(i++, 9);
+      return `<div class="section rv" style="--i:${j}">${s.n}<span class="num ${dn === rows.length ? 'pos' : ''}" style="float:right">${dn} / ${rows.length}</span></div><div class="card group rv" style="--i:${j}">${rows.map(([q, n]) => questRow(q, n)).join('')}${s.k === 'fin' ? finRow() : ''}</div>`; }).join('')}
+`;
 }
 
 function foodView(){
@@ -544,9 +575,9 @@ function settingsView(){
       ${nav('nu', 'Питание', S.nu ? fmtN(S.nu.tg[0])+' ккал' : 'Выкл.')}
       ${nav('fi', 'Финансы', S.fi.lim ? fmtN(S.fi.lim)+' '+S.fi.cur : S.fi.cur)}</div>
     <div class="section rv" style="--i:2">Задания</div>
-    <div class="card group rv" style="--i:3"><div class="row"><div class="main">В день</div>
-      <div class="step"><button data-a="qn" data-v="-1">−</button><span class="num" id="qn">${S.qn}</span><button data-a="qn" data-v="1">+</button></div></div></div>
-    <div class="foot rv" style="--i:3">Один урок с тестом, остальные по слабым характеристикам.</div>
+    <div class="card group rv" style="--i:3"><div class="row"><div class="main">На каждую характеристику</div>
+      <div class="step"><button data-a="qn" data-v="-1">−</button><span class="num" id="qn">${pn()}</span><button data-a="qn" data-v="1">+</button></div></div></div>
+    <div class="foot rv" style="--i:3">Столько заданий в день по каждой из семи характеристик. Закрыл все по одной — бонус. Редкие и эпические дают больше опыта.</div>
     <div class="section rv" style="--i:4">Статистика</div>
     <div class="card group rv" style="--i:5">
       <div class="row"><div class="main">Лучшая серия</div><div class="val num">${S.best}</div></div>
@@ -671,7 +702,9 @@ function rulesView(){
       ${r('Привычка по времени', 'Отметка открыта за час до и 10 минут после. Не успел — пропуск')}
       ${r('Пропуск привычки', `−${PEN.habit} к характеристике, каждый следующий подряд на ${PEN.habitStep} больше, максимум −${PEN.habitMax}`)}
       ${r('Урок', '3 из 3 — полный опыт, 2 из 3 — половина. Две попытки. Повторение — половина опыта')}
-      ${r('Невыполненное задание', `−${PEN.quest} к характеристике`)}
+      ${r('Задания', 'По 2–3 в день на каждую характеристику. Редкое — в полтора раза больше опыта, эпическое — в два с половиной и взято с уровня выше')}
+      ${r('Все задания характеристики', 'Закрыл все за день — бонус к ней')}
+      ${r('Невыполненное задание', `−${fmtG(PEN.quest)} к характеристике за каждое`)}
       ${r('Питание', `Приём пищи вовремя — опыт в Дисциплину. Пропущенный — −${fmtG(PEN.meal)} к Выносливости. Выполненный план дня — опыт в Силу и Выносливость`)}
       ${r('Финансы', `Запись за день — опыт. День без записи — −${PEN.fin}. День в пределах лимита — ещё опыт`)}
       ${r('День без входа', `−${PEN.absent} ко всем характеристикам и пропуск всех привычек`)}
@@ -682,8 +715,9 @@ function rulesView(){
 function jLabel(e){ try { switch (e.t) {
     case 'h': return [esc(e.n), SN[e.k], '+'+fmtG(e.v), 'pos'];
     case 'hm': return [esc(e.n), 'Пропущено', '−'+fmtG(e.v), 'neg'];
-    case 'q': return [QUESTS[e.k][e.r][e.i], SN[e.k], '+'+fmtG(e.v), 'pos'];
-    case 'qm': return [QUESTS[e.k][e.r][e.i], 'Не выполнено', '−'+fmtG(e.v), 'neg'];
+    case 'q': return [qTxt(e.k,e.r,e.i,1), SN[e.k], '+'+fmtG(e.v), 'pos'];
+    case 'cb': return ['Все задания дня', SN[e.k], '+'+fmtG(e.v), 'pos'];
+    case 'qm': return [qTxt(e.k,e.r,e.i,1), 'Не выполнено', '−'+fmtG(e.v), 'neg'];
     case 'l': return [LESSONS[e.i].t, 'Тест сдан', '+'+fmtG(e.v), 'pos'];
     case 'lm': return [LESSONS[e.i].t, 'Тест не сдан', '−'+fmtG(e.v), 'neg'];
     case 'mm': return [esc(e.n), 'Приём пищи пропущен', '−'+fmtG(e.v), 'neg'];
@@ -832,7 +866,7 @@ function act(a, v, el){
     case 'brT': { const on = S.br.includes(v); if (on && S.br.length === 1 && !ui.ob) return hap.bad();
       S.br = on ? S.br.filter(x => x !== v) : [...S.br, v]; el.classList.toggle('on', !on); hap.tap();
       if (ui.ob) { const b = $('obBr'); b && b.classList.toggle('dis', !S.br.length); } else save(); break; }
-    case 'qn': S.qn = Math.max(2, Math.min(6, S.qn + (+v))); $('qn').textContent = S.qn; hap.tap(); save(); break;
+    case 'qn': S.pn = Math.max(2, Math.min(3, pn() + (+v))); $('qn').textContent = S.pn; topUp(); hap.tap(); save(); break;
     case 'stat': push({t:'stat', k:v}); break;
     case 'aSel': { const [k, i] = v.split(':'); sub.sel = sub.sel && sub.sel[0] === k && sub.sel[1] === +i ? null : [k, +i]; hap.tap(); show({still:true}); break; }
     case 'aF': sub.f = v; hap.tap(); show({still:true}); break;
@@ -946,7 +980,7 @@ const GUIDE = [
   {t:'Твой персонаж', d:'Семь характеристик от 001 до 999. На вкладке «Персонаж» нажми на любую — там её задания и привычки.',
    svg:`<polygon class="gl" points="110,18 158,41 170,93 137,135 83,135 50,93 62,41"/><polygon class="gl" points="110,48 134,60 140,86 124,107 96,107 80,86 86,60"/>
         <polygon class="gf" points="110,30 150,52 150,90 122,118 92,112 70,86 82,52"/>`},
-  {t:'Каждый день', d:'На вкладке «Сегодня» — рутина по часам, урок с тестом и задания. Сделал — нажми на кружок и получи опыт.',
+  {t:'Каждый день', d:'На вкладке «Сегодня» — рутина по часам, урок с тестом и по 2–3 задания на каждую характеристику. Сделал — нажми на кружок и получи опыт.',
    svg:`<rect class="gc" x="30" y="22" width="160" height="30" rx="8"/><rect class="gc" x="30" y="60" width="160" height="30" rx="8"/><rect class="gc" x="30" y="98" width="160" height="30" rx="8"/>
         <rect class="gt" x="42" y="33" width="70" height="8" rx="4"/><rect class="gt" x="42" y="71" width="90" height="8" rx="4"/><rect class="gt" x="42" y="109" width="60" height="8" rx="4"/>
         <circle class="gok" cx="172" cy="37" r="8"/><path class="gck" d="M168 37l3 3 5-6"/><circle class="go" cx="172" cy="75" r="8"/><circle class="go" cx="172" cy="113" r="8"/>`},
