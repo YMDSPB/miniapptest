@@ -15,7 +15,7 @@ const out = d + '/.vercel/output';
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out + '/static', { recursive: true });
 fs.writeFileSync(out + '/static/index.html', app);
-for (const f of fs.readdirSync(d + '/assets')) fs.copyFileSync(d + '/assets/' + f, out + '/static/' + f);
+fs.cpSync(d + '/assets', out + '/static', { recursive: true });
 
 const ROUTES = ['bot', 'me', 'app', 'admin', 'sync', 'invoice', 'cron', 'setup', 'info'];
 for (const r of ROUTES) {
